@@ -5,12 +5,17 @@ import type {
   CollateralReserve,
   MarketSnapshot,
 } from '@/domains/markets/types';
-import type { FundingAsset } from '@/domains/wallet/types';
+import type { FundingAsset, FundingAssets } from '@/domains/wallet/types';
 
 import { collateralFor } from './collateral';
-import { decimalsOf, DEFAULT_PAIR, fundsAsItself } from './reserveAssets';
+import {
+  decimalsOf,
+  DEFAULT_PAIR,
+  fundsAsItself,
+  isPickable,
+  pickableBySymbol,
+} from './reserveAssets';
 import type { CollateralChoice } from './collateral';
-import type { MarketPair } from './marketRows';
 import type { ReserveAsset } from './reserveAssets';
 
 /*
@@ -41,13 +46,58 @@ export const rescale = (amount: bigint, from: number, to: number) =>
     ? amount * 10n ** BigInt(to - from)
     : amount / 10n ** BigInt(from - to);
 
-/** Dollars with 8 decimals, as the oracle's unit, for the bigint maths. */
-const USD_SCALE = 100_000_000;
+/** The held balances the Supply picker offers, and whether they are known. */
+export type SupplyFunding = Pick<FundingAssets, 'rows' | 'status'>;
+
+/**
+ * The held balances a provider takes as collateral as themselves: the same
+ * token as a collateral reserve, or a native token for the reserve it is
+ * supplied as (ETH for WETH, POL for WPOL, BTC for cbBTC), on whichever
+ * chain the wallet holds it;
+ * 1Click brings it to the market's chain. Anything else (SOL, a meme token)
+ * is left out, never converted. A balance whose reserve the borrow action
+ * covers on no chain yet stays listed, disabled as "Coming soon", as the
+ * reserve is in the picker while not connected.
+ *
+ * The rows depend on the markets, so read balances stay `loading` until
+ * every market has settled.
+ */
+export const supplyFunding = ({
+  fundingAssets,
+  collateralAssets,
+  marketsSettled,
+}: {
+  fundingAssets: SupplyFunding;
+  /** The collateral reserves across the markets (`reserveAssets`). */
+  collateralAssets: readonly ReserveAsset[];
+  marketsSettled: boolean;
+}): SupplyFunding => ({
+  rows: fundingAssets.rows.flatMap((row): FundingAsset[] => {
+    // Pickable reserves come before "Coming soon" ones, so the first match
+    // is pickable when any is.
+    const reserve = collateralAssets.find(({ symbol }) =>
+      fundsAsItself(symbol, row.symbol),
+    );
+
+    if (!reserve) {
+      return [];
+    }
+
+    return reserve.comingSoon && row.unavailableReason === undefined
+      ? [{ ...row, unavailableReason: 'Coming soon' }]
+      : [row];
+  }),
+  status:
+    fundingAssets.status === 'ready' && !marketsSettled
+      ? 'loading'
+      : fundingAssets.status,
+});
 
 /**
  * The funding: a held balance when connected (the pick, else the most
- * valuable one that can fund a loan); the collateral picked, or the
- * default, otherwise. Its decimals are the balance's, else the collateral
+ * valuable one that can fund a loan); otherwise the collateral picked while
+ * a market can still take it (it is not "Coming soon" or capped since), else
+ * the default (WETH), else any collateral a market takes. Its decimals are the balance's, else the collateral
  * reserve's, else 18.
  */
 export const pickFunding = ({
@@ -74,10 +124,18 @@ export const pickFunding = ({
     ? (available.find(({ assetId }) => assetId === fundingId) ?? available[0])
     : undefined;
 
+  const picked =
+    connected || collateralPick === undefined
+      ? undefined
+      : pickableBySymbol(collateralAssets, collateralPick)?.symbol;
+
+  // The default, or any pickable collateral when the default is not.
+  const fallback =
+    pickableBySymbol(collateralAssets, DEFAULT_PAIR.collateral) ??
+    collateralAssets.find(isPickable);
+
   const symbol =
-    held?.symbol ??
-    (connected ? undefined : collateralPick) ??
-    DEFAULT_PAIR.collateral;
+    held?.symbol ?? picked ?? fallback?.symbol ?? DEFAULT_PAIR.collateral;
 
   return {
     asset: held,
@@ -88,20 +146,18 @@ export const pickFunding = ({
 
 /**
  * The typed amount in dollars. A wallet balance is priced by 1Click (its
- * USD value over its amount); with no balance or no 1Click price, a held
- * asset supplied as itself falls back to the collateral's oracle price.
+ * USD value over its amount); with no balance or no 1Click price, it falls
+ * back to the collateral's oracle price.
  */
 const amountInUsd = ({
   atomic,
   funding,
   reserve,
-  converted,
   baseCurrencyUnit,
 }: {
   atomic: bigint;
   funding: Funding;
   reserve: CollateralReserve | undefined;
-  converted: boolean;
   baseCurrencyUnit: bigint | undefined;
 }): number | undefined => {
   const { asset } = funding;
@@ -110,7 +166,7 @@ const amountInUsd = ({
     return (asset.usdValue * Number(atomic)) / Number(asset.amount);
   }
 
-  if (converted || !reserve || baseCurrencyUnit === undefined) {
+  if (!reserve || baseCurrencyUnit === undefined) {
     return undefined;
   }
 
@@ -123,31 +179,22 @@ const amountInUsd = ({
 };
 
 /**
- * How the funding is supplied in `snapshot`'s market (`choice`), whether it
- * is converted first, and the typed amount in dollars there. Before a market
- * is known, the pair already says whether it converts (a native token
- * counting as its wrapped reserve: ETH as WETH, POL as WPOL).
+ * How the funding is supplied in `snapshot`'s market (`choice`), and the
+ * typed amount in dollars there.
  */
 export const supplyIn = ({
   snapshot,
   funding,
-  pair,
   atomic,
 }: {
   snapshot: MarketSnapshot | undefined;
   funding: Funding;
-  pair: MarketPair;
   atomic: bigint;
 }): {
   choice: CollateralChoice | undefined;
-  converted: boolean;
   amountUsd: number | undefined;
 } => {
   const choice = snapshot ? collateralFor(funding.symbol, snapshot) : undefined;
-
-  const converted = choice
-    ? choice.convertedFrom !== undefined
-    : !fundsAsItself(pair.collateral, funding.symbol);
 
   const amountUsd =
     atomic > 0n
@@ -155,46 +202,9 @@ export const supplyIn = ({
           atomic,
           funding,
           reserve: choice?.reserve,
-          converted,
           baseCurrencyUnit: snapshot?.baseCurrencyUnit,
         })
       : 0;
 
-  return { choice, converted, amountUsd };
-};
-
-/**
- * The collateral amount, in the reserve's units: the typed amount when the
- * asset is supplied as itself; when it is converted, its 1Click dollar value
- * at the collateral's oracle price (an estimate until a quote).
- */
-export const collateralAmountOf = ({
-  atomic,
-  funding,
-  reserve,
-  converted,
-  amountUsd,
-  baseCurrencyUnit,
-}: {
-  atomic: bigint;
-  funding: Funding;
-  reserve: CollateralReserve;
-  converted: boolean;
-  amountUsd: number | undefined;
-  baseCurrencyUnit: bigint;
-}): bigint => {
-  if (!converted) {
-    return rescale(atomic, funding.decimals, reserve.decimals);
-  }
-
-  if (amountUsd === undefined || reserve.priceBase <= 0n) {
-    return 0n;
-  }
-
-  return (
-    (BigInt(Math.floor(amountUsd * USD_SCALE)) *
-      10n ** BigInt(reserve.decimals) *
-      baseCurrencyUnit) /
-    (BigInt(USD_SCALE) * reserve.priceBase)
-  );
+  return { choice, amountUsd };
 };

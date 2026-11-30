@@ -26,18 +26,25 @@ import type { BorrowRequest } from '../../hooks/useLoanForm';
  *
  * The ready call to action hands the loan to `onBorrow`, which opens the
  * borrow flow (`NewLoanPage`); `borrowing` shows it busy while the flow
- * prepares the dry run.
+ * prepares the dry run. `onSwap` opens the Swap page from the Supply
+ * picker's empty state.
  */
 export function NewLoanForm({
   onBorrow,
+  onSwap,
   borrowing = false,
 }: {
   onBorrow?: (request: BorrowRequest) => void;
+  onSwap?: () => void;
   borrowing?: boolean;
 }) {
-  const { isConnected, family } = useWallet();
+  const { isConnected, family, address } = useWallet();
   const connectWallet = useConnectWallet();
-  const form = useLoanForm({ connected: isConnected, walletFamily: family });
+  const form = useLoanForm({
+    connected: isConnected,
+    walletFamily: family,
+    address,
+  });
 
   return (
     <div className="flex flex-wrap items-start gap-6">
@@ -47,7 +54,7 @@ export function NewLoanForm({
         aria-label="Loan details"
         className="min-w-0 flex-[1_1_460px] p-5.5 max-w-140"
         role="region">
-        <SupplySection form={form} />
+        <SupplySection form={form} onSwap={onSwap} />
         <div aria-hidden="true" className="my-4.5 h-px bg-bd" />
         <BorrowSection form={form} />
         <LtvField
@@ -73,6 +80,8 @@ export function NewLoanForm({
             provider, for the form's pair and loan size. */}
         <MarketList
           disabledIds={form.disabledMarketIds}
+          excludedMarketIds={form.route.unreachableMarketIds}
+          pendingMarketIds={form.route.pendingMarketIds}
           loanUsd={form.loanUsd}
           pair={form.pair}
           selectedId={form.market?.provider}

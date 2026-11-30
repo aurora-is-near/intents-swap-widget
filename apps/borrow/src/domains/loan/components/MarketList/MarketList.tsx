@@ -64,6 +64,16 @@ function StaticMarket({
   return <StaticMarketCard apr={`${rate.toFixed(2)}%`} {...figures} />;
 }
 
+/**
+ * The form's route checks (`LoanForm.route`): markets 1Click has no route
+ * to are left out; a provider with a market still being checked shows a
+ * skeleton, so its chosen chain does not jump.
+ */
+type MarketRoutes = {
+  excluded: readonly string[];
+  pending: readonly string[];
+};
+
 type Item =
   /** `name`: the provider's, once its markets are listed. */
   | { kind: 'loading'; key: string; name?: string }
@@ -84,6 +94,7 @@ const providerItem = (
   results: readonly MarketSnapshotResult[],
   pair: MarketPair,
   loanUsd: number | undefined,
+  routes: MarketRoutes,
 ): Item | undefined => {
   const [first] = results;
 
@@ -94,12 +105,19 @@ const providerItem = (
   const key = `provider-${first.market.provider}`;
   const { name } = first.market;
 
-  if (results.some(({ status }) => status === 'pending')) {
+  if (
+    results.some(
+      ({ status, market }) =>
+        status === 'pending' || routes.pending.includes(market.id),
+    )
+  ) {
     return { kind: 'loading', key, name };
   }
 
   const rows = results.flatMap((result) =>
-    result.status === 'success' ? (pairRow(result.data, pair) ?? []) : [],
+    result.status === 'success' && !routes.excluded.includes(result.market.id)
+      ? (pairRow(result.data, pair) ?? [])
+      : [],
   );
 
   const [row] = providerRows(rows, loanUsd);
@@ -128,9 +146,10 @@ const listItems = (
   listErrors: MarketListError[],
   pair: MarketPair,
   loanUsd: number | undefined,
+  routes: MarketRoutes,
 ): Item[] => {
   const items = groupByProvider(snapshots).flatMap(
-    (results) => providerItem(results, pair, loanUsd) ?? [],
+    (results) => providerItem(results, pair, loanUsd, routes) ?? [],
   );
 
   const placeholders: Item[] =
@@ -164,6 +183,10 @@ export type MarketListProps = {
   onSelect?: (provider: string) => void;
   /** Providers the loan's LTV is too high for: shown off and not pickable. */
   disabledIds?: readonly string[];
+  /** Markets (`LendingMarket.id`) 1Click has no route to: left out. */
+  excludedMarketIds?: readonly string[];
+  /** Markets whose route is still being checked: their provider loads. */
+  pendingMarketIds?: readonly string[];
 };
 
 const NO_IDS: readonly string[] = [];
@@ -187,11 +210,17 @@ export function MarketList({
   selectedId,
   onSelect,
   disabledIds = NO_IDS,
+  excludedMarketIds = NO_IDS,
+  pendingMarketIds = NO_IDS,
 }: MarketListProps) {
   const { snapshots, listing, listErrors } = useMarketSnapshots();
   const [picked, setPicked] = useState<string>();
 
-  const items = listItems(snapshots, listing, listErrors, pair, loanUsd);
+  const items = listItems(snapshots, listing, listErrors, pair, loanUsd, {
+    excluded: excludedMarketIds,
+    pending: pendingMarketIds,
+  });
+
   const rows = items.flatMap((item) =>
     item.kind === 'provider' ? [item.row] : [],
   );
@@ -221,9 +250,20 @@ export function MarketList({
   };
 
   if (items.length === 0) {
+    // A market with the pair that was left out for having no route: that is
+    // why the list is empty, not that no market offers the pair.
+    const unreachable = snapshots.some(
+      (result) =>
+        result.status === 'success' &&
+        excludedMarketIds.includes(result.market.id) &&
+        pairRow(result.data, pair) !== undefined,
+    );
+
     return (
       <Card className="rounded-18 p-4 text-14 leading-1.45 text-mut">
-        No market offers {pair.collateral} / {pair.borrow} right now.
+        {unreachable
+          ? `No market for ${pair.collateral} / ${pair.borrow} can be reached from your balance right now.`
+          : `No market offers ${pair.collateral} / ${pair.borrow} right now.`}
       </Card>
     );
   }

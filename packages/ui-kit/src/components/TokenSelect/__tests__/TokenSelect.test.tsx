@@ -112,7 +112,7 @@ describe('TokenSelect', () => {
 
       expect(row.getByText(option.mark.label)).toBeInTheDocument();
       expect(row.getByText(option.symbol)).toBeInTheDocument();
-      expect(row.getByText(option.chainsLabel)).toHaveClass('truncate');
+      expect(row.getByText(option.chainsLabel ?? '')).toHaveClass('truncate');
       expect(row.getByText(option.priceLabel)).toBeInTheDocument();
     });
   });
@@ -185,6 +185,34 @@ describe('TokenSelect', () => {
     await user.click(unavailable as HTMLElement);
 
     expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('leaves out the chains line of a row without one, keeping a reason', async () => {
+    const user = userEvent.setup();
+    const { chainsLabel: _eth, ...ethOnly } = ETH;
+    const { chainsLabel: _wbtc, ...wbtcOnly } = WBTC;
+
+    render(
+      <TokenSelect
+        aria-label="Choose collateral token"
+        onValueChange={() => {}}
+        options={[ethOnly, { ...wbtcOnly, unavailableReason: 'Coming soon' }]}
+        selected={{
+          symbol: 'ETH',
+          mark: ETH.mark,
+          chainName: 'Ethereum',
+        }}
+      />,
+    );
+    await user.click(getTrigger());
+
+    const [plain, unavailable] = within(
+      queryPopup() as HTMLElement,
+    ).getAllByRole('button');
+
+    expect(plain).toHaveTextContent(/^ETETH\$3,120\.40$/);
+    expect(plain?.querySelector('.text-12')).toBeNull();
+    expect(unavailable).toHaveTextContent(/^BTWBTCComing soon\$64,210\.00$/);
   });
 
   it('a pick calls onValueChange with the id, closes and focuses the trigger', async () => {

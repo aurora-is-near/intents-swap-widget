@@ -32,7 +32,6 @@ describe('loanInMarket', () => {
     const loan = loanInMarket(input);
 
     expect(loan.choice?.reserve.symbol).toBe('WETH');
-    expect(loan.converted).toBe(false);
     expect(loan.amountUsd).toBe(3000);
     expect(loan.borrowReserve?.symbol).toBe('USDC');
     // 0.997 WETH (less the 0.30% fee) at $3,000, LTV 50%.

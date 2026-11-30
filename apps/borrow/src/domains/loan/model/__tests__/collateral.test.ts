@@ -32,31 +32,23 @@ describe('collateralFor', () => {
     expect(collateralFor('ETH', market)).toEqual({ reserve: weth() });
   });
 
-  it('converts an unlisted asset to WETH and says from what', () => {
-    expect(collateralFor('USDC', market)).toEqual({
-      reserve: weth(),
-      convertedFrom: 'USDC',
-    });
+  it('gives nothing for an asset the market does not list, never converting it', () => {
+    expect(collateralFor('USDC', market)).toBeUndefined();
+    expect(collateralFor('SOL', market)).toBeUndefined();
   });
 
-  it('converts an asset the market cannot take now to WETH', () => {
+  it('gives nothing for an asset the market cannot take now', () => {
     const capped = pairSnapshot(FAKE_BASE, {
       collateral: [weth(), { ...WSTETH, unavailable: true }],
     });
 
-    expect(collateralFor('wstETH', capped)).toEqual({
-      reserve: weth(),
-      convertedFrom: 'wstETH',
-    });
-  });
-
-  it('gives nothing when the market cannot take WETH either', () => {
-    const noWeth = pairSnapshot(FAKE_BASE, {
-      collateral: [weth({ unavailable: true })],
-    });
-
-    expect(collateralFor('USDC', noWeth)).toBeUndefined();
-    expect(collateralFor('ETH', noWeth)).toBeUndefined();
+    expect(collateralFor('wstETH', capped)).toBeUndefined();
+    expect(
+      collateralFor(
+        'ETH',
+        pairSnapshot(FAKE_BASE, { collateral: [weth({ unavailable: true })] }),
+      ),
+    ).toBeUndefined();
   });
 
   describe('with WETH delivered as native ETH', () => {
@@ -77,26 +69,16 @@ describe('collateralFor', () => {
       },
     );
 
-    it('converts an unlisted asset to the natively delivered reserve', () => {
-      expect(collateralFor('USDC', native)).toEqual({
-        reserve: nativeWeth,
-        convertedFrom: 'USDC',
-      });
-    });
-
     it('still supplies another listed asset as itself', () => {
       expect(collateralFor('wstETH', native)).toEqual({ reserve: WSTETH });
     });
 
-    it('converts into the natively delivered reserve whatever its symbol', () => {
+    it('supplies a natively delivered reserve listed under its native symbol', () => {
       const eth = nativeEth();
       const bySymbol = pairSnapshot(FAKE_BASE, { collateral: [eth] });
 
       expect(collateralFor('ETH', bySymbol)).toEqual({ reserve: eth });
-      expect(collateralFor('USDC', bySymbol)).toEqual({
-        reserve: eth,
-        convertedFrom: 'USDC',
-      });
+      expect(collateralFor('USDC', bySymbol)).toBeUndefined();
     });
 
     it('gives nothing when the market has no wrapped-native reserve', () => {
@@ -132,29 +114,9 @@ describe('collateralFor', () => {
       },
     );
 
-    it('converts an unlisted asset to WETH where the market takes it', () => {
-      expect(collateralFor('USDC', polygon)).toEqual({
-        reserve: weth(),
-        convertedFrom: 'USDC',
-      });
-    });
-
-    it('converts to the wrapped native when WETH cannot be taken now', () => {
-      const comingSoon = pairSnapshot(FAKE_POL, {
-        collateral: [weth({ unavailable: true }), wpol],
-      });
-
-      expect(collateralFor('USDC', comingSoon)).toEqual({
-        reserve: wpol,
-        convertedFrom: 'USDC',
-      });
-    });
-
-    it('converts ETH, which is not the native token there, without WETH', () => {
-      expect(collateralFor('ETH', polOnly)).toEqual({
-        reserve: wpol,
-        convertedFrom: 'ETH',
-      });
+    it('supplies ETH as WETH there, and not at all without a WETH reserve', () => {
+      expect(collateralFor('ETH', polygon)).toEqual({ reserve: weth() });
+      expect(collateralFor('ETH', polOnly)).toBeUndefined();
     });
   });
 });

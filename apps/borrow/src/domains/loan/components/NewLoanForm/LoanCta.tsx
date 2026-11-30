@@ -1,6 +1,6 @@
 import { Button } from '@aurora-is-near/ui-kit';
 
-import { formatAmount, toDisplayNumber } from '../../utils/loanFormat';
+import { formatAtomic } from '../../utils/loanFormat';
 import type { CtaState } from '../../model/ctaState';
 
 /**
@@ -19,7 +19,9 @@ const PLAIN: Record<
   Exclude<CtaState['kind'], 'connect' | 'ready'>,
   { label: string; danger: boolean }
 > = {
+  noRoute: { label: 'No route right now', danger: true },
   enterAmount: { label: 'Enter an amount', danger: false },
+  findingMarket: { label: 'Finding the best market…', danger: false },
   insufficientBalance: { label: 'Insufficient balance', danger: true },
   ltvTooHigh: { label: 'LTV too high', danger: true },
   enterRecipient: { label: 'Enter recipient address', danger: false },
@@ -68,8 +70,7 @@ export function LoanCta({
           loading={busy}
           onClick={onBorrow}>
           <span>
-            Borrow{' '}
-            {formatAmount(toDisplayNumber(state.borrowAmount, state.decimals))}{' '}
+            Borrow {formatAtomic(state.borrowAmount, state.decimals)}{' '}
             {state.symbol} on
           </span>
           <MarketChip name={state.marketName} />

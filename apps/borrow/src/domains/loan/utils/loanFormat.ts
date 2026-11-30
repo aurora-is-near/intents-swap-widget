@@ -38,3 +38,7 @@ export const formatAmount = (value: number) =>
 /** A smallest-unit amount as a float, for display only. */
 export const toDisplayNumber = (amount: bigint, decimals: number) =>
   Number(formatUnits(amount, decimals));
+
+/** A smallest-unit amount as display text (`formatAmount`). */
+export const formatAtomic = (amount: bigint, decimals: number) =>
+  formatAmount(toDisplayNumber(amount, decimals));

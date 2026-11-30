@@ -6,12 +6,17 @@ import { createRoot, hydrateRoot } from 'react-dom/client';
 import { App } from '@/App';
 import { headOf } from '@/pageHead';
 import { createAppRouter } from '@/router';
+import { isDebug } from '@/utils/debug';
 
 const rootElement = document.getElementById('root');
 
 if (!rootElement) {
   throw new Error('index.html has no #root element.');
 }
+
+// `?debug=true` is read before the router can move off the page that carries
+// it, so it holds for the tab (`src/utils/debug.ts`).
+isDebug();
 
 const router = createAppRouter();
 

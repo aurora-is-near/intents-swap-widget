@@ -1,7 +1,10 @@
 import { useIntentsConnect } from '@aurora-is-near/intents-connect/react';
 import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import type { Intermediary } from '@aurora-is-near/intents-connect';
 
 import { readEnv } from '@/env';
+import { debugLog, isDebug } from '@/utils/debug';
 import { useWallet } from '@/domains/wallet/hooks/useWallet';
 
 const intermediaryQueryKey = (address: string, publicKey: string | undefined) =>
@@ -15,6 +18,36 @@ const debugOwner = () =>
   import.meta.env.DEV
     ? readEnv(import.meta.env.VITE_DEBUG_POSITIONS_OWNER)?.toLowerCase()
     : undefined;
+
+/** The intermediaries already logged, by wallet and address. */
+const loggedIntermediaries = new Set<string>();
+
+/**
+ * `?debug=true`: the Intents Connect intermediary My positions reads
+ * Borrow's loans under, once per wallet while debug output is on, even when
+ * the lookup was cached before it was turned on.
+ */
+const logIntermediary = (
+  wallet: string,
+  family: string | null,
+  found: Intermediary,
+) => {
+  const key = `${wallet}|${found.evm}`;
+
+  if (!isDebug() || loggedIntermediaries.has(key)) {
+    return;
+  }
+
+  loggedIntermediaries.add(key);
+  debugLog('Intents Connect intermediary', {
+    wallet,
+    family,
+    evm: found.evm,
+    solana: found.solana,
+    originAccount: found.originAccount,
+    originType: found.originType,
+  });
+};
 
 export type OwnerAccounts = {
   /**
@@ -44,10 +77,7 @@ export const useOwnerAccounts = (): OwnerAccounts => {
 
   const intermediary = useQuery({
     queryKey: intermediaryQueryKey(address ?? '', publicKey),
-    queryFn: async () =>
-      (
-        await api.getIntermediary(address ?? '', { publicKey })
-      ).evm.toLowerCase(),
+    queryFn: () => api.getIntermediary(address ?? '', { publicKey }),
     enabled: address !== undefined && override === undefined,
     // Deterministic per wallet.
     staleTime: Infinity,
@@ -56,6 +86,13 @@ export const useOwnerAccounts = (): OwnerAccounts => {
   const refetch = () => {
     void intermediary.refetch();
   };
+
+  // On each mount, not in the lookup: the lookup is cached for the session.
+  useEffect(() => {
+    if (address && intermediary.data) {
+      logIntermediary(address, family, intermediary.data);
+    }
+  }, [address, family, intermediary.data]);
 
   if (override) {
     return {
@@ -80,10 +117,11 @@ export const useOwnerAccounts = (): OwnerAccounts => {
   }
 
   const wallets = family === 'evm' ? [address.toLowerCase()] : [];
+  const evm = intermediary.data.evm.toLowerCase();
 
   return {
-    owners: [...new Set([intermediary.data, ...wallets])],
-    intermediary: intermediary.data,
+    owners: [...new Set([evm, ...wallets])],
+    intermediary: evm,
     status: 'success',
     refetch,
   };

@@ -4,68 +4,42 @@ import type {
   MarketSnapshot,
 } from '@/domains/markets/types';
 
-import { DEFAULT_PAIR, fundsAsItself, sameSymbol } from './reserveAssets';
+import { DEFAULT_PAIR, fundsAsItself } from './reserveAssets';
 
 /*
- * Which Aave collateral a held asset funds (decided in the plan reviews): the
- * same asset when the market lists it as collateral, a native token counting
- * as the wrapped reserve it is delivered as (ETH as WETH, POL as WPOL); any
- * other asset is converted first, to WETH when
- * the market can take it, else to the market's wrapped native, and the form
- * says "Supplied as <symbol>".
+ * Which Aave collateral a held asset funds: the same asset when the market
+ * lists it as collateral, or a native token as the reserve it is supplied
+ * as (ETH as WETH, POL as WPOL, BTC as cbBTC). Nothing else is supplied, and
+ * nothing is converted first: the Supply picker offers only held assets some
+ * market takes this way (`supplyFunding`).
  */
 
 export type CollateralChoice = {
   reserve: CollateralReserve;
-  /** The held asset's symbol when it is converted to `reserve` first. */
-  convertedFrom?: string;
-};
-
-/** A reserve listed and suppliable now that `symbol` funds as itself. */
-const listed = (market: MarketSnapshot, symbol: string) =>
-  market.collateral.find(
-    (reserve) =>
-      fundsAsItself(reserve.symbol, symbol) && isReserveAvailable(reserve),
-  );
-
-/**
- * What any other held asset is converted to, when suppliable now: WETH, else
- * the reserve delivered natively (WPOL).
- */
-const conversionTarget = (market: MarketSnapshot) => {
-  const available = market.collateral.filter(isReserveAvailable);
-
-  return (
-    available.find(({ symbol }) => sameSymbol(symbol, 'WETH')) ??
-    available.find(({ nativeDelivery }) => nativeDelivery === true)
-  );
 };
 
 /**
- * The collateral `fundingSymbol` is supplied as in `market`. A reserve the
- * market lists but cannot take now counts as unlisted. `undefined` when the
- * market has no conversion target either, so the asset cannot fund a loan
- * there.
+ * The collateral `fundingSymbol` is supplied as in `market`: a reserve the
+ * market lists and can take now that the asset funds as itself. `undefined`
+ * otherwise (not listed, or capped), so the asset cannot fund a loan there.
  */
 export const collateralFor = (
   fundingSymbol: string,
   market: MarketSnapshot,
 ): CollateralChoice | undefined => {
-  const same = listed(market, fundingSymbol);
+  const reserve = market.collateral.find(
+    (candidate) =>
+      fundsAsItself(candidate.symbol, fundingSymbol) &&
+      isReserveAvailable(candidate),
+  );
 
-  if (same) {
-    return { reserve: same };
-  }
-
-  const target = conversionTarget(market);
-
-  return target ? { reserve: target, convertedFrom: fundingSymbol } : undefined;
+  return reserve ? { reserve } : undefined;
 };
 
 /**
  * The collateral symbol a funding asset is read for across the markets: the
- * asset itself (a native token as its wrapped reserve) when any market lists
- * it, else WETH, to which it is converted (decided in the plan review).
+ * reserve the first market that takes it supplies it as (a native token as
+ * its wrapped reserve), else the default, WETH, while no market does.
  */
 export const collateralSymbolFor = (
   fundingSymbol: string,
@@ -73,5 +47,5 @@ export const collateralSymbolFor = (
 ): string =>
   snapshots
     .map((snapshot) => collateralFor(fundingSymbol, snapshot))
-    .find((choice) => choice !== undefined && !choice.convertedFrom)?.reserve
-    .symbol ?? DEFAULT_PAIR.collateral;
+    .find((choice) => choice !== undefined)?.reserve.symbol ??
+  DEFAULT_PAIR.collateral;

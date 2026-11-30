@@ -7,7 +7,7 @@ import type { FundingAssets } from '@/domains/wallet/types';
 import { toBorrowRequest } from '../model/borrowRequest';
 import { collateralSymbolFor } from '../model/collateral';
 import { ctaState } from '../model/ctaState';
-import { pickFunding, toAtomic } from '../model/funding';
+import { pickFunding, supplyFunding, toAtomic } from '../model/funding';
 import {
   balanceOf,
   borrowDecimalsOf,
@@ -19,14 +19,38 @@ import { selectMarket } from '../model/marketFit';
 import { pairRow, providerRows } from '../model/marketRows';
 import { recipientState } from '../model/recipient';
 import {
+  collateralMarketsOf,
   DEFAULT_PAIR,
   pickBorrowAsset,
   reserveAssets,
 } from '../model/reserveAssets';
+import {
+  probeAmount,
+  routeCandidates,
+  routeState,
+  routeSummary,
+} from '../model/routes';
+import { useRouteChecks } from './useRouteChecks';
 import type { LoanForm } from '../model/loanForm';
 import type { MarketPair, MarketRow } from '../model/marketRows';
+import type { RouteState } from '../model/routes';
 
 export type { BorrowRequest } from '../model/borrowRequest';
+
+/**
+ * The routes as the call to action reads them: still checking while they
+ * resolve, and while a new amount's checks replace the last answers.
+ */
+const ctaRouteOf = (
+  { noRoute, resolved }: RouteState,
+  refreshing: boolean,
+): 'none' | 'ok' | 'checking' => {
+  if (refreshing || !resolved) {
+    return 'checking';
+  }
+
+  return noRoute ? 'none' : 'ok';
+};
 
 /** The slider's starting loan-to-value, in whole percent (line 1053). */
 const DEFAULT_LTV = 50;
@@ -40,14 +64,22 @@ const DEFAULT_LTV = 50;
  *
  * `walletFamily` is `useWallet().family`: a connected wallet of another
  * family than `evm` (Solana, NEAR, Stellar) must name an EVM recipient
- * (`recipientState`).
+ * (`recipientState`). `address` is the connected wallet's: route checks
+ * name it as the refund address of their dry quotes.
+ *
+ * Connected with a balance picked, each market taking the collateral is
+ * checked for a 1Click route from that balance (`useRouteChecks`); the
+ * markets without one leave the Borrow list, the chain choice and the
+ * market list, and nothing is shown as chosen until the checks answer.
  */
 export const useLoanForm = ({
   connected,
   walletFamily,
+  address,
 }: {
   connected: boolean;
   walletFamily?: string | null;
+  address?: string;
 }): LoanForm => {
   const wallet = useFundingAssets();
   const { snapshots, listing } = useMarketSnapshots();
@@ -74,19 +106,53 @@ export const useLoanForm = ({
 
   // The pickers and the pair.
   const collateralAssets = reserveAssets(ready, ({ collateral }) => collateral);
+  const supply = supplyFunding({
+    fundingAssets,
+    collateralAssets,
+    marketsSettled,
+  });
+
   const funding = pickFunding({
     connected,
-    rows: fundingAssets.rows,
+    rows: supply.rows,
     fundingId,
     collateralPick,
     collateralAssets,
   });
 
   const collateralSymbol = collateralSymbolFor(funding.symbol, ready);
+  const atomic = toAtomic(amount, funding.decimals);
+
+  // The routes from the held balance to each market taking the collateral.
+  const collateralMarkets = collateralMarketsOf(
+    collateralAssets,
+    collateralSymbol,
+  );
+
+  const candidates = routeCandidates(ready, funding.symbol, collateralMarkets);
+  const held = connected && address ? funding.asset : undefined;
+  const { statuses, refreshing } = useRouteChecks({
+    origin: held,
+    refundTo: address,
+    amount: held ? probeAmount(atomic, held) : 0n,
+    candidates,
+  });
+
+  const route = routeState({
+    checked: held !== undefined,
+    marketsSettled,
+    candidates,
+    statuses,
+  });
+
   const { borrowAssets, asset: borrowAsset } = pickBorrowAsset({
     borrowable: reserveAssets(ready, ({ borrowable }) => borrowable),
     borrowSymbol,
     collateralSymbol,
+    collateralMarkets: collateralMarkets.filter(({ id }) =>
+      route.reachable.has(id),
+    ),
+    marketsSettled,
   });
 
   const pair: MarketPair = {
@@ -94,12 +160,15 @@ export const useLoanForm = ({
     borrow: borrowAsset?.symbol ?? borrowSymbol,
   };
 
-  // The markets with the pair, and the one the loan goes to.
-  const marketRows = ready.flatMap((snapshot) => pairRow(snapshot, pair) ?? []);
+  // Every market with the pair, the reachable ones, and the one the loan
+  // goes to.
+  const pairRows = ready.flatMap((snapshot) => pairRow(snapshot, pair) ?? []);
+  const marketRows = pairRows.filter(({ market: candidate }) =>
+    route.reachable.has(candidate.id),
+  );
+
   const snapshotOf = (row: MarketRow | undefined) =>
     ready.find(({ market }) => market.id === row?.market.id);
-
-  const atomic = toAtomic(amount, funding.decimals);
 
   // The loan's size chooses each provider's chain, so it is read without
   // the chosen chain: in the first market with the pair (a 1Click price
@@ -107,25 +176,28 @@ export const useLoanForm = ({
   const loanUsd = loanSizeUsd({
     snapshot: snapshotOf(marketRows[0]),
     funding,
-    pair,
     atomic,
     ltv,
   });
 
   const providers = providerRows(marketRows, loanUsd);
+  // Nothing is chosen until the routes answer: BEST waits for them, and a
+  // pick is not a selection yet, since its chain may still change.
   const { selectedRow, figuresRow, disabledProviders } = selectMarket({
     providers,
     ltv,
     pickedProvider,
-    marketsSettled,
+    marketsSettled: route.resolved,
   });
+
+  const chosenRow = route.resolved ? selectedRow : undefined;
 
   // The loan in the figures' market.
   const snapshot = snapshotOf(figuresRow);
   const loan = loanInMarket({ snapshot, funding, pair, atomic, ltv });
   const { choice, borrowReserve, figures } = loan;
 
-  const market = selectedRow?.market;
+  const market = chosenRow?.market;
   const borrowDecimals = borrowDecimalsOf(loan, borrowAsset);
 
   // The recipient and the call to action.
@@ -139,10 +211,11 @@ export const useLoanForm = ({
   const cta = ctaState({
     connected,
     amount: atomic,
-    balance: balanceOf(funding, fundingAssets.status),
+    balance: balanceOf(funding, supply.status),
     borrowAmount: figures?.borrowAmount ?? 0n,
     borrow: { symbol: pair.borrow, decimals: borrowDecimals },
     market,
+    route: ctaRouteOf(route, refreshing),
     sendToOther: to.enabled,
     recipient: to.check,
   });
@@ -150,13 +223,14 @@ export const useLoanForm = ({
   return {
     connected,
     fundingAssets,
+    supply,
     funding,
     pickFunding: connected ? setFundingId : setCollateralPick,
     collateralAssets,
     amount,
     setAmount,
     amountUsd: loan.amountUsd,
-    collateral: collateralOf(loan, { funding, pair, collateralAssets }),
+    collateral: collateralOf(loan, { pair, collateralAssets }),
     borrowAssets,
     borrow: { symbol: pair.borrow, decimals: borrowDecimals },
     setBorrowSymbol,
@@ -169,6 +243,22 @@ export const useLoanForm = ({
     liquidationLtvBps: figuresRow?.liquidationLtvBps,
     maxLtvBps: figuresRow?.maxLtvBps,
     disabledMarketIds: disabledProviders,
+    route: {
+      checking: held !== undefined && !route.resolved,
+      noRoute: route.noRoute,
+      unreachableMarketIds: route.unreachable,
+      pendingMarketIds: route.pending,
+      summary: routeSummary({
+        resolved: route.resolved,
+        selected: chosenRow,
+        rows: pairRows,
+        unreachable: route.unreachable,
+        loanUsd,
+        ltv,
+        held,
+        pair,
+      }),
+    },
     pickMarket: setPickedProvider,
     recipientEnabled: to.enabled,
     setRecipientEnabled: (enabled) => {
