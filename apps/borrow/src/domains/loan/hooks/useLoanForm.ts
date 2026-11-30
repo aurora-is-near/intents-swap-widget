@@ -7,7 +7,7 @@ import type { FundingAssets } from '@/domains/wallet/types';
 import { toBorrowRequest } from '../model/borrowRequest';
 import { collateralSymbolFor } from '../model/collateral';
 import { ctaState } from '../model/ctaState';
-import { pickFunding, toAtomic } from '../model/funding';
+import { pickFunding, supplyFunding, toAtomic } from '../model/funding';
 import {
   balanceOf,
   borrowDecimalsOf,
@@ -19,6 +19,7 @@ import { selectMarket } from '../model/marketFit';
 import { pairRow, providerRows } from '../model/marketRows';
 import { recipientState } from '../model/recipient';
 import {
+  collateralMarketsOf,
   DEFAULT_PAIR,
   pickBorrowAsset,
   reserveAssets,
@@ -74,9 +75,15 @@ export const useLoanForm = ({
 
   // The pickers and the pair.
   const collateralAssets = reserveAssets(ready, ({ collateral }) => collateral);
+  const supply = supplyFunding({
+    fundingAssets,
+    collateralAssets,
+    marketsSettled,
+  });
+
   const funding = pickFunding({
     connected,
-    rows: fundingAssets.rows,
+    rows: supply.rows,
     fundingId,
     collateralPick,
     collateralAssets,
@@ -87,6 +94,8 @@ export const useLoanForm = ({
     borrowable: reserveAssets(ready, ({ borrowable }) => borrowable),
     borrowSymbol,
     collateralSymbol,
+    collateralMarkets: collateralMarketsOf(collateralAssets, collateralSymbol),
+    marketsSettled,
   });
 
   const pair: MarketPair = {
@@ -107,7 +116,6 @@ export const useLoanForm = ({
   const loanUsd = loanSizeUsd({
     snapshot: snapshotOf(marketRows[0]),
     funding,
-    pair,
     atomic,
     ltv,
   });
@@ -139,7 +147,7 @@ export const useLoanForm = ({
   const cta = ctaState({
     connected,
     amount: atomic,
-    balance: balanceOf(funding, fundingAssets.status),
+    balance: balanceOf(funding, supply.status),
     borrowAmount: figures?.borrowAmount ?? 0n,
     borrow: { symbol: pair.borrow, decimals: borrowDecimals },
     market,
@@ -150,13 +158,14 @@ export const useLoanForm = ({
   return {
     connected,
     fundingAssets,
+    supply,
     funding,
     pickFunding: connected ? setFundingId : setCollateralPick,
     collateralAssets,
     amount,
     setAmount,
     amountUsd: loan.amountUsd,
-    collateral: collateralOf(loan, { funding, pair, collateralAssets }),
+    collateral: collateralOf(loan, { pair, collateralAssets }),
     borrowAssets,
     borrow: { symbol: pair.borrow, decimals: borrowDecimals },
     setBorrowSymbol,

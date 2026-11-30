@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { FAKE_BASE, pairSnapshot } from '@/tests/fakeMarkets';
 import type { FundingAsset } from '@/domains/wallet/types';
 
-import { pickFunding, rescale, supplyIn, toAtomic } from '../funding';
+import {
+  pickFunding,
+  rescale,
+  supplyFunding,
+  supplyIn,
+  toAtomic,
+} from '../funding';
 import type { ReserveAsset } from '../reserveAssets';
 
 const held = (symbol: string, extra: Partial<FundingAsset> = {}) =>
@@ -71,6 +77,145 @@ describe('pickFunding', () => {
       }),
     ).toEqual({ asset: undefined, symbol: 'WETH', decimals: 18 });
   });
+
+  it('drops a collateral pick no market can take any more, for the default', () => {
+    const pick = (collateralAssets: ReserveAsset[]) =>
+      pickFunding({
+        connected: false,
+        rows: [],
+        fundingId: undefined,
+        collateralPick: 'cbBTC',
+        collateralAssets,
+      }).symbol;
+
+    const cbbtc: ReserveAsset = {
+      symbol: 'cbBTC',
+      decimals: 8,
+      markets: [FAKE_BASE],
+      priceUsd: 90_000,
+    };
+
+    expect(pick([WETH_ASSET, cbbtc])).toBe('cbBTC');
+    // Capped since (left out of the list), or now "Coming soon".
+    expect(pick([WETH_ASSET])).toBe('WETH');
+    expect(pick([WETH_ASSET, { ...cbbtc, comingSoon: true }])).toBe('WETH');
+  });
+
+  it('falls back to any pickable collateral when the default is not', () => {
+    const wpol: ReserveAsset = {
+      symbol: 'WPOL',
+      decimals: 18,
+      markets: [FAKE_BASE],
+      priceUsd: 0.08,
+    };
+
+    expect(
+      pickFunding({
+        connected: false,
+        rows: [],
+        fundingId: undefined,
+        collateralPick: 'cbBTC',
+        collateralAssets: [{ ...WETH_ASSET, comingSoon: true }, wpol],
+      }).symbol,
+    ).toBe('WPOL');
+  });
+});
+
+describe('supplyFunding', () => {
+  const WBTC_SOON: ReserveAsset = {
+    symbol: 'WBTC',
+    decimals: 8,
+    markets: [FAKE_BASE],
+    priceUsd: 90_000,
+    comingSoon: true,
+  };
+
+  const collateralAssets = [WETH_ASSET, WBTC_SOON];
+
+  it('keeps the balances a market takes as themselves, on any chain', () => {
+    const rows = [
+      held('ETH', { chain: 'near' }),
+      held('weth', { chain: 'sol' }),
+      held('SOL', { chain: 'sol' }),
+      held('USDC'),
+      held('COCA', { chain: 'base' }),
+    ];
+
+    const { rows: kept } = supplyFunding({
+      fundingAssets: { rows, status: 'ready' },
+      collateralAssets,
+      marketsSettled: true,
+    });
+
+    expect(kept.map(({ symbol, chain }) => `${symbol}@${chain}`)).toEqual([
+      'ETH@near',
+      'weth@sol',
+    ]);
+  });
+
+  it('keeps held BTC for a cbBTC reserve, on any chain', () => {
+    const CBBTC: ReserveAsset = {
+      symbol: 'cbBTC',
+      decimals: 8,
+      markets: [FAKE_BASE],
+      priceUsd: 90_000,
+    };
+
+    const { rows } = supplyFunding({
+      fundingAssets: {
+        rows: [held('BTC', { chain: 'btc' }), held('BTC', { chain: 'near' })],
+        status: 'ready',
+      },
+      collateralAssets: [WETH_ASSET, CBBTC],
+      marketsSettled: true,
+    });
+
+    expect(
+      rows.map(({ chain, unavailableReason }) => [chain, unavailableReason]),
+    ).toEqual([
+      ['btc', undefined],
+      ['near', undefined],
+    ]);
+  });
+
+  it('marks a balance whose reserve is coming soon, keeping an earlier reason', () => {
+    const { rows } = supplyFunding({
+      fundingAssets: {
+        rows: [
+          held('WBTC'),
+          held('WBTC', {
+            chain: 'eth',
+            unavailableReason: 'Not supported yet',
+          }),
+        ],
+        status: 'ready',
+      },
+      collateralAssets,
+      marketsSettled: true,
+    });
+
+    expect(rows.map(({ unavailableReason }) => unavailableReason)).toEqual([
+      'Coming soon',
+      'Not supported yet',
+    ]);
+  });
+
+  it('is loading until every market has settled', () => {
+    const status = (
+      walletStatus: 'idle' | 'loading' | 'ready' | 'error',
+      marketsSettled: boolean,
+    ) =>
+      supplyFunding({
+        fundingAssets: { rows: [], status: walletStatus },
+        collateralAssets,
+        marketsSettled,
+      }).status;
+
+    expect(status('ready', false)).toBe('loading');
+    expect(status('ready', true)).toBe('ready');
+    expect(status('error', false)).toBe('error');
+    expect(status('idle', false)).toBe('idle');
+  });
 });
 
 describe('supplyIn', () => {
@@ -80,44 +225,27 @@ describe('supplyIn', () => {
     decimals: 18,
   });
 
-  it('before a market is known, converts unless the funding is the collateral (ETH as WETH)', () => {
-    const pair = { collateral: 'WETH', borrow: 'USDC' };
-    const of = (symbol: string) =>
-      supplyIn({
-        snapshot: undefined,
-        funding: funding(symbol),
-        pair,
-        atomic: 0n,
-      }).converted;
-
-    expect(of('WETH')).toBe(false);
-    expect(of('ETH')).toBe(false);
-    expect(of('USDC')).toBe(true);
-  });
-
-  it('before a market is known, counts any native token as its wrapped collateral', () => {
-    const of = (symbol: string, collateral: string) =>
-      supplyIn({
-        snapshot: undefined,
-        funding: funding(symbol),
-        pair: { collateral, borrow: 'USDC' },
-        atomic: 0n,
-      }).converted;
-
-    expect(of('POL', 'WPOL')).toBe(false);
-    expect(of('ETH', 'WPOL')).toBe(true);
-  });
-
   it('reads the collateral choice in a market, and values the amount at its oracle', () => {
-    const { choice, converted, amountUsd } = supplyIn({
+    const { choice, amountUsd } = supplyIn({
       snapshot: pairSnapshot(FAKE_BASE),
       funding: funding('WETH'),
-      pair: { collateral: 'WETH', borrow: 'USDC' },
       atomic: 10n ** 18n,
     });
 
     expect(choice?.reserve.symbol).toBe('WETH');
-    expect(converted).toBe(false);
-    expect(amountUsd).toBeGreaterThan(0);
+    expect(amountUsd).toBe(3000);
+  });
+
+  it('has no choice and no price before a market is known, or where it is not taken', () => {
+    expect(
+      supplyIn({ snapshot: undefined, funding: funding('WETH'), atomic: 1n }),
+    ).toEqual({ choice: undefined, amountUsd: undefined });
+    expect(
+      supplyIn({
+        snapshot: pairSnapshot(FAKE_BASE),
+        funding: funding('USDC'),
+        atomic: 1n,
+      }),
+    ).toEqual({ choice: undefined, amountUsd: undefined });
   });
 });

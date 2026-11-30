@@ -1,6 +1,6 @@
 import { Button } from '@aurora-is-near/ui-kit';
 
-import { formatAmount, toDisplayNumber } from '../../utils/loanFormat';
+import { formatAtomic } from '../../utils/loanFormat';
 import type { CtaState } from '../../model/ctaState';
 
 /**
@@ -68,8 +68,7 @@ export function LoanCta({
           loading={busy}
           onClick={onBorrow}>
           <span>
-            Borrow{' '}
-            {formatAmount(toDisplayNumber(state.borrowAmount, state.decimals))}{' '}
+            Borrow {formatAtomic(state.borrowAmount, state.decimals)}{' '}
             {state.symbol} on
           </span>
           <MarketChip name={state.marketName} />

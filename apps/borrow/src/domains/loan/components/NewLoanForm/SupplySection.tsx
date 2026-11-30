@@ -8,9 +8,14 @@ import {
 import { useId, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
-import { sameSymbol } from '../../model/reserveAssets';
+import {
+  heldSymbolOf,
+  isPickable,
+  sameSymbol,
+} from '../../model/reserveAssets';
 import { chainOf } from '../../utils/chains';
-import { formatUsd } from '../../utils/loanFormat';
+import { formatAtomic, formatUsd } from '../../utils/loanFormat';
+import { SupplyEmptyState } from './SupplyEmptyState';
 import {
   ALL_FILTERS,
   fundingOption,
@@ -23,10 +28,13 @@ import { SectionLabel, TokenFilters, triggerLabel } from './TokenPicker';
 import type { LoanForm } from '../../model/loanForm';
 import type { FilterValue } from './tokenOptions';
 
-/** The Supply picker's options: the wallet's balances, or the collateral. */
+/**
+ * The Supply picker's options: the wallet's balances a provider takes as
+ * collateral, or, not connected, the collateral.
+ */
 const supplyOptions = (form: LoanForm, filter: FilterValue) =>
   form.connected
-    ? form.fundingAssets.rows
+    ? form.supply.rows
         .filter((asset) => passes(filter, asset.symbol, [asset.chain]))
         .map(fundingOption)
     : form.collateralAssets
@@ -42,7 +50,7 @@ const supplyOptions = (form: LoanForm, filter: FilterValue) =>
 /** The chains the Supply picker filters by. */
 const supplyChains = (form: LoanForm) =>
   form.connected
-    ? unique(form.fundingAssets.rows.map(({ chain }) => chain))
+    ? unique(form.supply.rows.map(({ chain }) => chain))
     : unique(
         form.collateralAssets.flatMap(({ markets }) =>
           markets.map(({ chain }) => chain),
@@ -59,6 +67,17 @@ const triggerChainOf = ({ funding, figuresMarket }: LoanForm) => {
   return slug ? chainOf(slug) : undefined;
 };
 
+/**
+ * What a wallet could hold to supply, for the empty state: each collateral
+ * a market takes now, as the token held for it (ETH for WETH), once each.
+ */
+const heldCollateralOf = ({ collateralAssets }: LoanForm) =>
+  unique(
+    collateralAssets
+      .filter(isPickable)
+      .map(({ symbol }) => heldSymbolOf(symbol)),
+  );
+
 /** The picked balance's asset id; not connected, the collateral's symbol. */
 const pickedValue = ({ funding, collateralAssets }: LoanForm) =>
   funding.asset
@@ -71,18 +90,18 @@ function SupplyPicker({
   form,
   anchor,
   labelId,
+  onSwap,
 }: {
   form: LoanForm;
   anchor: RefObject<HTMLDivElement | null>;
   labelId: string;
+  onSwap?: () => void;
 }) {
   const [filter, setFilter] = useState(ALL_FILTERS);
   const triggerId = useId();
-  const { connected, fundingAssets, funding } = form;
+  const { connected, supply, funding } = form;
   const loading =
-    connected &&
-    fundingAssets.status === 'loading' &&
-    fundingAssets.rows.length === 0;
+    connected && supply.status === 'loading' && supply.rows.length === 0;
 
   if (loading) {
     return (
@@ -95,6 +114,13 @@ function SupplyPicker({
   }
 
   const triggerChain = triggerChainOf(form);
+  // Connected, every balance read, and nothing to supply: no chips to
+  // filter an empty list. A failed or partial read is not "nothing held".
+  const nothingToSupply =
+    connected &&
+    supply.status === 'ready' &&
+    form.fundingAssets.unreadChains.length === 0 &&
+    supply.rows.length === 0;
 
   return (
     <TokenSelect
@@ -102,13 +128,19 @@ function SupplyPicker({
       aria-label="Choose collateral token"
       aria-labelledby={triggerLabel(labelId, triggerId)}
       className="w-47 shrink-0"
+      emptyLabel={
+        nothingToSupply ? (
+          <SupplyEmptyState symbols={heldCollateralOf(form)} onSwap={onSwap} />
+        ) : undefined
+      }
       filters={
-        <TokenFilters
-          chains={supplyChains(form)}
-          groups
-          value={filter}
-          onChange={setFilter}
-        />
+        nothingToSupply ? undefined : (
+          <TokenFilters
+            chains={supplyChains(form)}
+            value={filter}
+            onChange={setFilter}
+          />
+        )
       }
       id={triggerId}
       options={supplyOptions(form, filter)}
@@ -161,17 +193,51 @@ function BalancesWarning({
   );
 }
 
+/**
+ * The picked balance, right of the SUPPLY label: what the wallet holds of
+ * the selected asset on its chain. Nothing while not connected or with no
+ * balance picked.
+ */
+function HeldBalance({ funding }: { funding: LoanForm['funding'] }) {
+  const { asset } = funding;
+
+  if (!asset) {
+    return null;
+  }
+
+  return (
+    <span className="text-12 text-mut tabular-nums">
+      Available {formatAtomic(asset.amount, asset.decimals)} {asset.symbol}
+    </span>
+  );
+}
+
 /** The Supply card (lines 216–253). */
-export function SupplySection({ form }: { form: LoanForm }) {
+export function SupplySection({
+  form,
+  onSwap,
+}: {
+  form: LoanForm;
+  /** Opens the Swap page, offered when nothing held can be supplied. */
+  onSwap?: () => void;
+}) {
   const anchor = useRef<HTMLDivElement>(null);
   const labelId = useId();
-  const { connected, fundingAssets, funding, collateral } = form;
+  const { connected, fundingAssets, funding } = form;
 
   return (
     <>
-      <SectionLabel id={labelId}>SUPPLY</SectionLabel>
+      <div className="flex items-baseline justify-between gap-3">
+        <SectionLabel id={labelId}>SUPPLY</SectionLabel>
+        <HeldBalance funding={funding} />
+      </div>
       <div ref={anchor} className="flex items-stretch gap-2">
-        <SupplyPicker anchor={anchor} form={form} labelId={labelId} />
+        <SupplyPicker
+          anchor={anchor}
+          form={form}
+          labelId={labelId}
+          onSwap={onSwap}
+        />
         <AmountInput
           className="min-w-0 flex-1"
           decimals={funding.decimals}
@@ -187,11 +253,6 @@ export function SupplySection({ form }: { form: LoanForm }) {
           onValueChange={form.setAmount}
         />
       </div>
-      {collateral.convertedFrom ? (
-        <p className="m-0 mt-2 text-12 text-mut2">
-          Supplied as {collateral.symbol}
-        </p>
-      ) : null}
       {connected ? <BalancesWarning fundingAssets={fundingAssets} /> : null}
     </>
   );

@@ -4,7 +4,7 @@ import type { FundingAssets } from '@/domains/wallet/types';
 import { decimalsOf } from './reserveAssets';
 import type { BorrowRequest } from './borrowRequest';
 import type { CtaState } from './ctaState';
-import type { Funding } from './funding';
+import type { Funding, SupplyFunding } from './funding';
 import type { LoanFigures } from './loanFigures';
 import type { LoanInMarket } from './loanInMarket';
 import type { MarketPair } from './marketRows';
@@ -20,6 +20,11 @@ export type LoanForm = {
   connected: boolean;
   /** The wallet's balances; empty rows while not connected. */
   fundingAssets: FundingAssets;
+  /**
+   * The balances the Supply picker offers: those a provider takes as
+   * collateral (`supplyFunding`).
+   */
+  supply: SupplyFunding;
   funding: Funding;
   /** Picks a wallet balance (by asset id) or, not connected, a collateral symbol. */
   pickFunding: (id: string) => void;
@@ -36,11 +41,12 @@ export type LoanForm = {
   amountUsd: number | undefined;
 
   /** The collateral the funding asset is supplied as, in the selected market. */
-  collateral: { symbol: string; decimals: number; convertedFrom?: string };
+  collateral: { symbol: string; decimals: number };
 
   /**
-   * The borrowable reserves across the markets, less the collateral's
-   * symbol; those `comingSoon` last.
+   * The borrowable reserves that some market lends against the collateral,
+   * each with only those markets, less the collateral's symbol; those
+   * `comingSoon` last.
    */
   borrowAssets: ReserveAsset[];
   borrow: { symbol: string; decimals: number };
@@ -147,13 +153,11 @@ export const borrowDecimalsOf = (
 
 /** The collateral as supplied in the figures' market, else as listed. */
 export const collateralOf = (
-  { choice, converted }: LoanInMarket,
+  { choice }: LoanInMarket,
   {
-    funding,
     pair,
     collateralAssets,
   }: {
-    funding: Funding;
     pair: MarketPair;
     collateralAssets: readonly ReserveAsset[];
   },
@@ -162,5 +166,4 @@ export const collateralOf = (
   decimals:
     choice?.reserve.decimals ??
     decimalsOf(collateralAssets, pair.collateral, 18),
-  convertedFrom: converted ? funding.symbol : undefined,
 });

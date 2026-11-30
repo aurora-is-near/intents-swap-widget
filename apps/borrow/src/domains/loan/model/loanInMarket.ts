@@ -1,7 +1,7 @@
 import { baseToUsd } from '@/domains/markets/utils/format';
 import type { BorrowReserve, MarketSnapshot } from '@/domains/markets/types';
 
-import { collateralAmountOf, supplyIn } from './funding';
+import { rescale, supplyIn } from './funding';
 import { loanFigures } from './loanFigures';
 import { sameSymbol } from './reserveAssets';
 import type { CollateralChoice } from './collateral';
@@ -32,11 +32,10 @@ type LoanInput = {
 export const loanSizeUsd = ({
   snapshot,
   funding,
-  pair,
   atomic,
   ltv,
-}: LoanInput): number | undefined => {
-  const { amountUsd } = supplyIn({ snapshot, funding, pair, atomic });
+}: Omit<LoanInput, 'pair'>): number | undefined => {
+  const { amountUsd } = supplyIn({ snapshot, funding, atomic });
 
   return atomic > 0n && amountUsd !== undefined
     ? (amountUsd * ltv) / 100
@@ -46,7 +45,6 @@ export const loanSizeUsd = ({
 /** The loan in one market: how it is supplied, and what it borrows. */
 export type LoanInMarket = {
   choice: CollateralChoice | undefined;
-  converted: boolean;
   amountUsd: number | undefined;
   /** The market's reserve of the pair's borrow symbol. */
   borrowReserve: BorrowReserve | undefined;
@@ -80,7 +78,7 @@ export const loanInMarket = ({
   atomic,
   ltv,
 }: LoanInput): LoanInMarket => {
-  const supply = supplyIn({ snapshot, funding, pair, atomic });
+  const supply = supplyIn({ snapshot, funding, atomic });
 
   if (!snapshot) {
     return {
@@ -91,7 +89,7 @@ export const loanInMarket = ({
     };
   }
 
-  const { choice, converted, amountUsd } = supply;
+  const { choice } = supply;
   const borrowReserve = snapshot.borrowable.find(({ symbol }) =>
     sameSymbol(symbol, pair.borrow),
   );
@@ -99,14 +97,12 @@ export const loanInMarket = ({
   const figures =
     choice && borrowReserve
       ? loanFigures({
-          collateralAmount: collateralAmountOf({
+          // Supplied as itself: the typed amount, in the reserve's units.
+          collateralAmount: rescale(
             atomic,
-            funding,
-            reserve: choice.reserve,
-            converted,
-            amountUsd,
-            baseCurrencyUnit: snapshot.baseCurrencyUnit,
-          }),
+            funding.decimals,
+            choice.reserve.decimals,
+          ),
           collateral: choice.reserve,
           borrow: borrowReserve,
           ltv,

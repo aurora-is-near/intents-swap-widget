@@ -180,6 +180,9 @@ export function NewLoanPage() {
       <NewLoanForm
         borrowing={state.kind === 'previewing' || tracked}
         onBorrow={onBorrow}
+        onSwap={() => {
+          void navigate({ to: '/swap' });
+        }}
       />
       <BorrowDialog
         figures={figures}

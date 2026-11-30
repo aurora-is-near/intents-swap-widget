@@ -19,6 +19,7 @@ import {
 } from '@/tests/fakeMarkets';
 import type { BalancesMockState } from '@/tests/balancesMock';
 import type {
+  CollateralReserve,
   LendingMarketAdapter,
   MarketSnapshot,
 } from '@/domains/markets/types';
@@ -55,6 +56,15 @@ const ETH = {
   price: 3000,
 };
 
+/** WETH held on Ethereum: supplied as WETH, bridged to the market's chain. */
+const WETH_ETHEREUM = {
+  assetId: 'nep141:eth-weth.omft.near',
+  symbol: 'WETH',
+  blockchain: 'eth',
+  decimals: 18,
+  price: 3000,
+};
+
 const WBTC = {
   assetId: 'nep141:eth-wbtc.omft.near',
   symbol: 'WBTC',
@@ -79,16 +89,21 @@ const MEME = {
   price: 0.5,
 };
 
-/** 1.5 ETH ($4,500), 0.04 WBTC ($3,600), 2,500 USDT, 1 MEME (unsupported). */
+/**
+ * 1.5 ETH ($4,500), 0.04 WBTC ($3,600), 2,500 USDT, 0.5 WETH on Ethereum
+ * ($1,500), 1 MEME (unsupported). The fake markets take only WETH as
+ * collateral, so only ETH and WETH can be supplied.
+ */
 const holdBalances = () => {
   const empty = emptyBalances();
 
   balances.wallet = {
     ...empty.wallet,
     status: 'success',
-    tokens: [ETH, WBTC, USDT, MEME],
+    tokens: [ETH, WBTC, USDT, WETH_ETHEREUM, MEME],
     balances: {
       [ETH.assetId]: '1500000000000000000',
+      [WETH_ETHEREUM.assetId]: '500000000000000000',
       [WBTC.assetId]: '4000000',
       [USDT.assetId]: '2500000000',
       [MEME.assetId]: '1000000000000000000',
@@ -97,7 +112,9 @@ const holdBalances = () => {
   balances.supported = {
     ...empty.supported,
     status: 'success',
-    origins: [ETH, WBTC, USDT].map(({ assetId }) => ({ assetId })),
+    origins: [ETH, WBTC, USDT, WETH_ETHEREUM].map(({ assetId }) => ({
+      assetId,
+    })),
   };
 };
 
@@ -126,6 +143,47 @@ const SNAPSHOTS: Readonly<Record<string, MarketSnapshot>> = {
 };
 
 /**
+ * `SNAPSHOTS` with `reserves` added to the collateral of the markets in
+ * `marketIds`.
+ */
+const withCollateral = (
+  marketIds: readonly string[],
+  ...reserves: CollateralReserve[]
+): Record<string, MarketSnapshot> =>
+  Object.fromEntries(
+    Object.entries(SNAPSHOTS).map(([id, snapshot]) => [
+      id,
+      marketIds.includes(id)
+        ? { ...snapshot, collateral: [...snapshot.collateral, ...reserves] }
+        : snapshot,
+    ]),
+  );
+
+/** Adds `token` to the wallet, `amount` held, and among 1Click's origins. */
+const holdToken = (
+  token: BalancesMockState['wallet']['tokens'][number],
+  amount: string,
+) => {
+  balances.wallet = {
+    ...balances.wallet,
+    tokens: [...balances.wallet.tokens, token],
+    balances: { ...balances.wallet.balances, [token.assetId]: amount },
+  };
+  balances.supported = {
+    ...balances.supported,
+    origins: [...balances.supported.origins, { assetId: token.assetId }],
+  };
+};
+
+/** ARB: collateral, where added, at $1. */
+const ARB_TOKEN = weth({
+  asset: '0x0000000000000000000000000000000000000006',
+  symbol: 'ARB',
+  assetId: 'nep141:arb',
+  priceBase: USD,
+});
+
+/**
  * Renders the form over `snapshots`, and any `more` providers, and waits for
  * the market list to select `selected` (Aave on Arbitrum, its chosen chain,
  * by default). The cards name no chain: a card is told by its APR.
@@ -135,11 +193,13 @@ const renderForm = async ({
   more = [],
   selected = /\bAave 4\.41%/,
   onBorrow,
+  onSwap,
 }: {
   snapshots?: Readonly<Record<string, MarketSnapshot>>;
   more?: LendingMarketAdapter[];
   selected?: RegExp;
   onBorrow?: (request: BorrowRequest) => void;
+  onSwap?: () => void;
 } = {}) => {
   const adapter = createFakeAdapter({
     getMarketSnapshot: async (market) => {
@@ -156,7 +216,7 @@ const renderForm = async ({
   render(
     <QueryClientProvider client={createTestQueryClient()}>
       <MarketAdaptersProvider adapters={[adapter, ...more]}>
-        <NewLoanForm onBorrow={onBorrow} />
+        <NewLoanForm onBorrow={onBorrow} onSwap={onSwap} />
       </MarketAdaptersProvider>
     </QueryClientProvider>,
   );
@@ -198,13 +258,60 @@ describe('NewLoanForm', () => {
 
       expect(supplyPicker()).toHaveAccessibleName('SUPPLY WETH Arbitrum');
       expect(borrowPicker()).toHaveAccessibleName('BORROW USDC Arbitrum');
+      expect(screen.queryByText(/^Available /)).not.toBeInTheDocument();
 
       const list = await openSupply(user);
       const wethRow = list.getByRole('button', { name: /^WETH/ });
 
       // The reserve's price, not a balance.
       expect(wethRow).toHaveAccessibleName('WETH Base · Arbitrum $3,000');
-      expect(screen.queryByText(/^Supplied as/)).not.toBeInTheDocument();
+    });
+
+    it('offers only what a market taking the collateral lends', async () => {
+      const user = userEvent.setup();
+
+      // ARB is collateral on Arbitrum only, where USDT is not lent.
+      await renderForm({ snapshots: withCollateral([FAKE_ARB.id], ARB_TOKEN) });
+
+      const list = await openSupply(user);
+
+      await user.click(list.getByRole('button', { name: /^ARB / }));
+      await user.click(borrowPicker());
+
+      const borrowList = within(
+        screen.getByRole('dialog', { name: 'Choose token to borrow' }),
+      );
+
+      expect(
+        borrowList.getByRole('button', { name: 'USDC Arbitrum $1.00' }),
+      ).toBeInTheDocument();
+      expect(
+        borrowList.queryByRole('button', { name: /^USDT / }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('moves the borrow to USDC when the collateral cannot borrow it', async () => {
+      const user = userEvent.setup();
+
+      await renderForm({ snapshots: withCollateral([FAKE_ARB.id], ARB_TOKEN) });
+
+      await user.click(borrowPicker());
+      await user.click(
+        within(
+          screen.getByRole('dialog', { name: 'Choose token to borrow' }),
+        ).getByRole('button', { name: /^USDT / }),
+      );
+
+      expect(borrowPicker()).toHaveAccessibleName('BORROW USDT Base');
+
+      const list = await openSupply(user);
+
+      await user.click(list.getByRole('button', { name: /^ARB / }));
+
+      // USDT is lent on Base only: the loan moves to USDC on Arbitrum, and
+      // both pickers name its chain.
+      expect(borrowPicker()).toHaveAccessibleName('BORROW USDC Arbitrum');
+      expect(supplyPicker()).toHaveAccessibleName('SUPPLY ARB Arbitrum');
     });
 
     it('works out the loan from an amount, with oracle prices', async () => {
@@ -264,7 +371,7 @@ describe('NewLoanForm', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('says "Supplied as WETH" for an asset converted to it', async () => {
+    it('offers held ETH and WETH, and nothing else', async () => {
       setConnected(true);
       holdBalances();
 
@@ -272,14 +379,16 @@ describe('NewLoanForm', () => {
 
       await renderForm({ snapshots: NATIVE_SNAPSHOTS });
 
-      // ETH is supplied as WETH itself: no note.
-      expect(screen.queryByText(/^Supplied as/)).not.toBeInTheDocument();
+      expect(supplyPicker()).toHaveAccessibleName('SUPPLY ETH Base');
 
       const list = await openSupply(user);
 
-      await user.click(list.getByRole('button', { name: /^USDT / }));
-
-      expect(screen.getByText('Supplied as WETH')).toBeInTheDocument();
+      expect(
+        list.getAllByRole('button', { name: /^(ETH|WETH) / }),
+      ).toHaveLength(2);
+      expect(
+        list.queryByRole('button', { name: /^USDT / }),
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -289,13 +398,14 @@ describe('NewLoanForm', () => {
       holdBalances();
     });
 
-    it('lists the wallet balances with their USD value, the unsupported one disabled', async () => {
+    it('lists only the balances a market takes as collateral, with their USD value', async () => {
       const user = userEvent.setup();
 
       await renderForm();
 
-      // The most valuable balance that can fund a loan.
+      // The most valuable balance that can fund a loan, and what is held.
       expect(supplyPicker()).toHaveAccessibleName('SUPPLY ETH Base');
+      expect(screen.getByText('Available 1.5 ETH')).toBeInTheDocument();
 
       const list = await openSupply(user);
 
@@ -303,16 +413,149 @@ describe('NewLoanForm', () => {
         list.getByRole('button', { name: 'ETH Base 1.5 $4,500.00' }),
       ).toBeEnabled();
       expect(
-        list.getByRole('button', { name: 'WBTC Ethereum 0.04 $3,600.00' }),
+        list.getByRole('button', { name: 'WETH Ethereum 0.5 $1,500.00' }),
       ).toBeEnabled();
+
+      // No market takes WBTC, USDT or MEME as collateral: never converted,
+      // never listed.
+      ['WBTC', 'USDT', 'MEME'].forEach((symbol) => {
+        expect(
+          list.queryByRole('button', { name: new RegExp(`^${symbol} `) }),
+        ).not.toBeInTheDocument();
+      });
+    });
+
+    it('marks a balance "Coming soon" when the borrow action covers its reserve on no chain', async () => {
+      const user = userEvent.setup();
+      const wbtcSoon = weth({
+        asset: '0x0000000000000000000000000000000000000004',
+        symbol: 'WBTC',
+        decimals: 8,
+        assetId: 'nep141:wbtc',
+        priceBase: 90_000n * USD,
+        unavailable: true,
+        unavailableReason: 'coming-soon',
+      });
+
+      await renderForm({ snapshots: withCollateral([FAKE_BASE.id], wbtcSoon) });
+
+      const list = await openSupply(user);
+
+      expect(
+        list.getByRole('button', { name: /^WBTC Coming soon · Ethereum/ }),
+      ).toBeDisabled();
+    });
+
+    it('supplies held BTC as cbBTC', async () => {
+      const user = userEvent.setup();
+      const BTC = {
+        assetId: 'nep141:btc.omft.near',
+        symbol: 'BTC',
+        blockchain: 'btc',
+        decimals: 8,
+        price: 90_000,
+      };
+
+      // cbBTC is collateral on Base only.
+      const cbbtc = weth({
+        asset: '0x0000000000000000000000000000000000000005',
+        symbol: 'cbBTC',
+        decimals: 8,
+        assetId: 'nep141:cbbtc',
+        maxLtvBps: 7300,
+        liquidationLtvBps: 7800,
+        priceBase: 90_000n * USD,
+      });
+
+      holdToken(BTC, '10000000');
+
+      await renderForm({ snapshots: withCollateral([FAKE_BASE.id], cbbtc) });
+
+      const list = await openSupply(user);
+
+      await user.click(
+        list.getByRole('button', { name: 'BTC Bitcoin 0.1 $9,000.00' }),
+      );
+
+      expect(supplyPicker()).toHaveAccessibleName('SUPPLY BTC Bitcoin');
+      // The collateral is cbBTC: the fee is taken in it.
+      expect(feeRow()).toHaveTextContent('cbBTC');
+    });
+
+    it('lists a suppliable balance 1Click cannot send from, disabled', async () => {
+      const user = userEvent.setup();
+
+      // WETH on Ethereum is collateral, but no longer an origin.
+      balances.supported = {
+        ...balances.supported,
+        origins: balances.supported.origins.filter(
+          ({ assetId }) => assetId !== WETH_ETHEREUM.assetId,
+        ),
+      };
+
+      await renderForm();
+
+      expect(supplyPicker()).toHaveAccessibleName('SUPPLY ETH Base');
+
+      const list = await openSupply(user);
+
       expect(
         list.getByRole('button', {
-          name: 'USDT Arbitrum 2,500 $2,500.00',
+          name: /^WETH Not supported yet · Ethereum/,
         }),
-      ).toBeEnabled();
-      expect(
-        list.getByRole('button', { name: /^MEME Not supported yet · Base/ }),
       ).toBeDisabled();
+    });
+
+    it('shows no empty state when the balances could not be read', async () => {
+      const user = userEvent.setup();
+
+      // Only unsuppliable tokens read; Base, where ETH may be, failed.
+      balances.wallet = {
+        ...balances.wallet,
+        tokens: [USDT, MEME],
+        balances: {
+          [USDT.assetId]: '2500000000',
+          [MEME.assetId]: '1000000000000000000',
+        },
+        errors: { base: new Error('rpc refused') },
+      };
+
+      await renderForm();
+
+      const list = await openSupply(user);
+
+      expect(list.queryByText('Nothing to supply yet')).not.toBeInTheDocument();
+    });
+
+    it('shows an empty state, with no chips, when nothing held can be supplied', async () => {
+      const user = userEvent.setup();
+      const onSwap = vi.fn();
+
+      balances.wallet = {
+        ...balances.wallet,
+        tokens: [USDT, MEME],
+        balances: {
+          [USDT.assetId]: '2500000000',
+          [MEME.assetId]: '1000000000000000000',
+        },
+      };
+
+      await renderForm({ onSwap });
+
+      const list = await openSupply(user);
+
+      expect(list.getByText('Nothing to supply yet')).toBeInTheDocument();
+      // The fake markets take WETH, held as ETH.
+      expect(
+        list.getByText(
+          'Borrowing takes ETH as collateral. Hold some on any chain and it shows up here.',
+        ),
+      ).toBeInTheDocument();
+      expect(list.queryByRole('group')).not.toBeInTheDocument();
+
+      await user.click(list.getByRole('button', { name: 'Swap for ETH' }));
+
+      expect(onSwap).toHaveBeenCalledOnce();
     });
 
     it('narrows the rows with the group and chain chips', async () => {
@@ -328,10 +571,11 @@ describe('NewLoanForm', () => {
 
       expect(
         groups.getAllByRole('button').map((chip) => chip.textContent),
-      ).toEqual(['All', 'ETH', 'BTC', 'Stables']);
+      ).toEqual(['All', 'ETH', 'BTC']);
+      // Only the chains of balances that can be supplied.
       expect(
         chains.getAllByRole('button').map((chip) => chip.textContent),
-      ).toEqual(['All chains', 'Base', 'Ethereum', 'Arbitrum']);
+      ).toEqual(['All chains', 'Base', 'Ethereum']);
 
       await user.click(groups.getByRole('button', { name: 'BTC' }));
 
@@ -339,17 +583,17 @@ describe('NewLoanForm', () => {
         'aria-pressed',
         'true',
       );
-      expect(row('WBTC')).toBeInTheDocument();
       expect(row('ETH')).not.toBeInTheDocument();
-      expect(row('USDT')).not.toBeInTheDocument();
+      expect(row('WETH')).not.toBeInTheDocument();
+      expect(
+        list.getByText('No tokens match these filters'),
+      ).toBeInTheDocument();
 
       await user.click(groups.getByRole('button', { name: 'All' }));
       await user.click(chains.getByRole('button', { name: 'Base' }));
 
       expect(row('ETH')).toBeInTheDocument();
-      expect(row('MEME')).toBeInTheDocument();
-      expect(row('WBTC')).not.toBeInTheDocument();
-      expect(row('USDT')).not.toBeInTheDocument();
+      expect(row('WETH')).not.toBeInTheDocument();
     });
 
     it('picks a supply asset and a borrow asset', async () => {
@@ -359,9 +603,10 @@ describe('NewLoanForm', () => {
 
       const list = await openSupply(user);
 
-      await user.click(list.getByRole('button', { name: /^WBTC / }));
+      await user.click(list.getByRole('button', { name: /^WETH / }));
 
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY WBTC Ethereum');
+      expect(supplyPicker()).toHaveAccessibleName('SUPPLY WETH Ethereum');
+      expect(screen.getByText('Available 0.5 WETH')).toBeInTheDocument();
 
       await user.click(borrowPicker());
 
@@ -372,6 +617,8 @@ describe('NewLoanForm', () => {
       expect(
         borrowList.getByRole('button', { name: 'USDC Base · Arbitrum $1.00' }),
       ).toBeInTheDocument();
+      // Only the assets: the loan's chain is the market's, never picked here.
+      expect(borrowList.queryByRole('group')).not.toBeInTheDocument();
 
       await user.click(
         borrowList.getByRole('button', { name: 'USDT Base $1.00' }),
@@ -409,25 +656,19 @@ describe('NewLoanForm', () => {
       expect(feeRow()).toHaveTextContent('−0.0045 WETH');
     });
 
-    it('notes "Supplied as WETH" for an asset no market takes as collateral', async () => {
+    it('supplies WETH held on another chain as itself', async () => {
       const user = userEvent.setup();
 
       await renderForm();
 
-      // ETH is supplied as WETH itself: no note.
-      expect(screen.queryByText(/^Supplied as/)).not.toBeInTheDocument();
-
       const list = await openSupply(user);
 
-      await user.click(list.getByRole('button', { name: /^USDT / }));
+      await user.click(list.getByRole('button', { name: /^WETH / }));
+      await user.type(amountField(), '0.5');
 
-      expect(screen.getByText('Supplied as WETH')).toBeInTheDocument();
-
-      await user.type(amountField(), '1000');
-
-      // $1,000 of USDT as WETH: about 0.333 WETH, fee 0.001 WETH.
-      expect(screen.getByText('≈ $1,000')).toBeInTheDocument();
-      expect(feeRow()).toHaveTextContent('−0.001 WETH');
+      // 0.5 WETH at 1Click's $3,000; the fee is 0.30% of it.
+      expect(screen.getByText('≈ $1,500')).toBeInTheDocument();
+      expect(feeRow()).toHaveTextContent('−0.0015 WETH');
     });
 
     it('never borrows the collateral: a USDC holding moves the borrow off USDC', async () => {
@@ -451,45 +692,17 @@ describe('NewLoanForm', () => {
         priceBase: USD,
       });
 
-      const base = SNAPSHOTS[FAKE_BASE.id];
-      const arb = SNAPSHOTS[FAKE_ARB.id];
-
-      if (!base || !arb) {
-        throw new Error('missing fake snapshots');
-      }
-
       // The top holding: 10,000 USDC, worth more than the 1.5 ETH.
-      balances.wallet = {
-        ...balances.wallet,
-        tokens: [...balances.wallet.tokens, USDC],
-        balances: {
-          ...balances.wallet.balances,
-          [USDC.assetId]: '10000000000',
-        },
-      };
-      balances.supported = {
-        ...balances.supported,
-        origins: [...balances.supported.origins, { assetId: USDC.assetId }],
-      };
+      holdToken(USDC, '10000000000');
 
       await renderForm({
-        snapshots: {
-          [FAKE_BASE.id]: {
-            ...base,
-            collateral: [...base.collateral, usdcCollateral],
-          },
-          [FAKE_ARB.id]: {
-            ...arb,
-            collateral: [...arb.collateral, usdcCollateral],
-          },
-        },
+        snapshots: withCollateral([FAKE_BASE.id, FAKE_ARB.id], usdcCollateral),
         // Only Base lends USDT, at 5.10%.
         selected: /\bAave 5\.10%/,
       });
 
       expect(supplyPicker()).toHaveAccessibleName('SUPPLY USDC Arbitrum');
       expect(borrowPicker()).toHaveAccessibleName('BORROW USDT Base');
-      expect(screen.queryByText(/^Supplied as/)).not.toBeInTheDocument();
       expect(
         screen.queryByRole('button', { name: /\bAave 4\.41%/ }),
       ).not.toBeInTheDocument();

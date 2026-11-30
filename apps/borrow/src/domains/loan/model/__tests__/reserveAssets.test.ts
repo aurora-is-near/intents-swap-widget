@@ -4,14 +4,17 @@ import { AAVE_V3_MARKETS } from '@/domains/markets/aaveV3/config/registry';
 import {
   FAKE_ARB,
   FAKE_BASE,
+  FAKE_POL,
   pairSnapshot,
   usdc,
   weth,
 } from '@/tests/fakeMarkets';
 
 import {
+  collateralMarketsOf,
   decimalsOf,
   fundsAsItself,
+  heldSymbolOf,
   pickBorrowAsset,
   reserveAssets,
   sameSymbol,
@@ -34,11 +37,27 @@ describe('sameSymbol', () => {
   });
 });
 
+describe('heldSymbolOf', () => {
+  it('names the native token a reserve is supplied as, else the reserve', () => {
+    expect(heldSymbolOf('WETH')).toBe('ETH');
+    expect(heldSymbolOf('wpol')).toBe('POL');
+    expect(heldSymbolOf('cbBTC')).toBe('BTC');
+    expect(heldSymbolOf('wstETH')).toBe('wstETH');
+  });
+});
+
 describe('fundsAsItself', () => {
   it('pairs each market native token with the wrapped reserve it funds', () => {
     expect(fundsAsItself('WETH', 'ETH')).toBe(true);
     expect(fundsAsItself('WPOL', 'pol')).toBe(true);
     expect(fundsAsItself('wstETH', 'wstETH')).toBe(true);
+  });
+
+  it('funds cbBTC with held BTC, but not with another BTC token', () => {
+    expect(fundsAsItself('cbBTC', 'BTC')).toBe(true);
+    expect(fundsAsItself('CBBTC', 'btc')).toBe(true);
+    expect(fundsAsItself('cbBTC', 'WBTC')).toBe(false);
+    expect(fundsAsItself('WBTC', 'BTC')).toBe(false);
   });
 
   it.each(AAVE_V3_MARKETS.map((market) => [market.chainLabel, market]))(
@@ -132,43 +151,105 @@ describe('pickBorrowAsset', () => {
     asset('WETH', { decimals: 18 }),
   ];
 
+  const base = {
+    borrowable,
+    collateralSymbol: 'WETH',
+    collateralMarkets: [FAKE_BASE],
+    marketsSettled: true,
+  };
+
   it('never offers the collateral as the borrow asset', () => {
-    const { borrowAssets } = pickBorrowAsset({
-      borrowable,
-      borrowSymbol: 'USDC',
-      collateralSymbol: 'WETH',
-    });
+    const { borrowAssets } = pickBorrowAsset({ ...base, borrowSymbol: 'USDC' });
 
     expect(borrowAssets.map(({ symbol }) => symbol)).toEqual(['USDC', 'USDT']);
   });
 
+  it('offers only what a market taking the collateral lends, with those markets', () => {
+    const { borrowAssets } = pickBorrowAsset({
+      borrowable: [
+        asset('USDC', { markets: [FAKE_BASE, FAKE_ARB, FAKE_POL] }),
+        asset('USDT0', { markets: [FAKE_ARB] }),
+        asset('USDT', { markets: [FAKE_POL] }),
+        asset('cbBTC', { markets: [FAKE_BASE], comingSoon: true }),
+        asset('WETH', { markets: [FAKE_POL], comingSoon: true }),
+      ],
+      borrowSymbol: 'USDC',
+      collateralSymbol: 'WPOL',
+      collateralMarkets: [FAKE_POL],
+      marketsSettled: true,
+    });
+
+    expect(
+      borrowAssets.map(({ symbol, markets }) => [
+        symbol,
+        markets.map(({ chain }) => chain),
+      ]),
+    ).toEqual([
+      ['USDC', ['pol']],
+      ['USDT', ['pol']],
+      ['WETH', ['pol']],
+    ]);
+  });
+
+  it('offers nothing when no market takes the collateral', () => {
+    expect(
+      pickBorrowAsset({ ...base, borrowSymbol: 'USDC', collateralMarkets: [] })
+        .borrowAssets,
+    ).toEqual([]);
+  });
+
   it('keeps the wanted symbol while it can be picked', () => {
     expect(
-      pickBorrowAsset({
-        borrowable,
-        borrowSymbol: 'usdt',
-        collateralSymbol: 'WETH',
-      }).asset?.symbol,
+      pickBorrowAsset({ ...base, borrowSymbol: 'usdt' }).asset?.symbol,
     ).toBe('USDT');
   });
 
   it('moves a borrow symbol that collides with the collateral to the default', () => {
     expect(
-      pickBorrowAsset({
-        borrowable,
-        borrowSymbol: 'WETH',
-        collateralSymbol: 'WETH',
-      }).asset?.symbol,
+      pickBorrowAsset({ ...base, borrowSymbol: 'WETH', marketsSettled: false })
+        .asset?.symbol,
     ).toBe('USDC');
   });
 
-  it('skips a coming-soon asset, and has none while the wanted one is not listed', () => {
+  it('moves a symbol the collateral cannot borrow to the default once the markets settle', () => {
+    const wpol = {
+      borrowable: [
+        asset('USDC', { markets: [FAKE_ARB, FAKE_POL] }),
+        asset('USDT0', { markets: [FAKE_ARB] }),
+      ],
+      borrowSymbol: 'USDT0',
+      collateralSymbol: 'WPOL',
+      collateralMarkets: [FAKE_POL],
+    };
+
+    expect(
+      pickBorrowAsset({ ...wpol, marketsSettled: false }).asset,
+    ).toBeUndefined();
+    expect(
+      pickBorrowAsset({ ...wpol, marketsSettled: true }).asset?.symbol,
+    ).toBe('USDC');
+  });
+
+  it('skips a coming-soon asset for the first pickable one', () => {
     const { asset: picked } = pickBorrowAsset({
+      ...base,
       borrowable: [asset('USDC', { comingSoon: true }), asset('USDT')],
       borrowSymbol: 'USDC',
-      collateralSymbol: 'WETH',
     });
 
-    expect(picked).toBeUndefined();
+    expect(picked?.symbol).toBe('USDT');
+  });
+});
+
+describe('collateralMarketsOf', () => {
+  it('gives the markets taking the collateral, none when coming soon or unlisted', () => {
+    const assets = [
+      asset('WETH', { markets: [FAKE_BASE, FAKE_ARB] }),
+      asset('WBTC', { comingSoon: true }),
+    ];
+
+    expect(collateralMarketsOf(assets, 'weth')).toEqual([FAKE_BASE, FAKE_ARB]);
+    expect(collateralMarketsOf(assets, 'WBTC')).toEqual([]);
+    expect(collateralMarketsOf(assets, 'WPOL')).toEqual([]);
   });
 });

@@ -26,13 +26,16 @@ import type { BorrowRequest } from '../../hooks/useLoanForm';
  *
  * The ready call to action hands the loan to `onBorrow`, which opens the
  * borrow flow (`NewLoanPage`); `borrowing` shows it busy while the flow
- * prepares the dry run.
+ * prepares the dry run. `onSwap` opens the Swap page from the Supply
+ * picker's empty state.
  */
 export function NewLoanForm({
   onBorrow,
+  onSwap,
   borrowing = false,
 }: {
   onBorrow?: (request: BorrowRequest) => void;
+  onSwap?: () => void;
   borrowing?: boolean;
 }) {
   const { isConnected, family } = useWallet();
@@ -47,7 +50,7 @@ export function NewLoanForm({
         aria-label="Loan details"
         className="min-w-0 flex-[1_1_460px] p-5.5 max-w-140"
         role="region">
-        <SupplySection form={form} />
+        <SupplySection form={form} onSwap={onSwap} />
         <div aria-hidden="true" className="my-4.5 h-px bg-bd" />
         <BorrowSection form={form} />
         <LtvField

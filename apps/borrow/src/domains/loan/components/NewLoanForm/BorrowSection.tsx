@@ -1,22 +1,14 @@
 import { TokenSelect } from '@aurora-is-near/ui-kit';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef } from 'react';
 
 import { BORROW_FEE_BPS } from '@/config';
 import { formatApr } from '@/domains/markets/utils/format';
 
 import { chainOf } from '../../utils/chains';
 import { formatAmount, toDisplayNumber } from '../../utils/loanFormat';
-import {
-  ALL_FILTERS,
-  groupOf,
-  markOf,
-  passes,
-  reserveOption,
-  unique,
-} from './tokenOptions';
-import { SectionLabel, TokenFilters, triggerLabel } from './TokenPicker';
+import { markOf, reserveOption } from './tokenOptions';
+import { SectionLabel, triggerLabel } from './TokenPicker';
 import type { LoanForm } from '../../model/loanForm';
-import type { ReserveAsset } from '../../model/reserveAssets';
 
 /** The fee to two decimals (line 1573), more below one unit. */
 const formatFee = (value: number) =>
@@ -30,10 +22,13 @@ const formatFee = (value: number) =>
  * taken from the bridged collateral, as the dry run reports it, so the row
  * shows it in the collateral and "You receive" is the whole borrow amount
  * (decided in the Borrow execution plan review).
+ *
+ * The picker lists the borrowable assets with no group or chain chips: the
+ * loan's chain is the market's, never picked here, so a chain filter would
+ * suggest a choice the form does not offer.
  */
 export function BorrowSection({ form }: { form: LoanForm }) {
   const anchor = useRef<HTMLDivElement>(null);
-  const [filter, setFilter] = useState(ALL_FILTERS);
   const labelId = useId();
   const triggerId = useId();
   const receiveId = useId();
@@ -41,18 +36,7 @@ export function BorrowSection({ form }: { form: LoanForm }) {
   // The selection, or the figures' stand-in when the LTV fits no market.
   const market = form.figuresMarket;
 
-  const chainsOf = (asset: ReserveAsset) =>
-    asset.markets.map(({ chain }) => chain);
-
-  const options = form.borrowAssets
-    .filter((asset) => passes(filter, asset.symbol, chainsOf(asset)))
-    .map(reserveOption);
-
-  const chains = unique(form.borrowAssets.flatMap(chainsOf));
-  // Group chips only when the reserves span more than one group (line 1163).
-  const groups =
-    unique(form.borrowAssets.flatMap(({ symbol }) => groupOf(symbol) ?? []))
-      .length > 1;
+  const options = form.borrowAssets.map(reserveOption);
 
   const triggerChain = market ? chainOf(market.chain) : undefined;
 
@@ -71,14 +55,7 @@ export function BorrowSection({ form }: { form: LoanForm }) {
           aria-label="Choose token to borrow"
           aria-labelledby={triggerLabel(labelId, triggerId)}
           className="w-47 shrink-0"
-          filters={
-            <TokenFilters
-              chains={chains}
-              groups={groups}
-              value={filter}
-              onChange={setFilter}
-            />
-          }
+          emptyLabel="Nothing to borrow against this collateral right now"
           id={triggerId}
           options={options}
           selected={{
