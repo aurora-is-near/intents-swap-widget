@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && yarn build:storybook",
+    "build": "vite build && yarn prerender && yarn build:storybook",
+    "prerender": "node prerender/run.mjs",
     "build:storybook": "yarn workspace @aurora-is-near/ui-kit build-storybook --quiet --output-dir ../../apps/borrow/dist/storybook",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import type { Plugin } from 'vite';
+import { join } from 'node:path';
+import type { ViteDevServer } from 'vite';
 
 import type { PageHead } from '../src/pageHead';
 
@@ -122,92 +122,67 @@ export const pageHtml = (
 };
 
 /**
- * Writes each page of `src/prerender.tsx` as its own HTML file after the
- * build, so search and AI crawlers, which mostly do not run JavaScript, get
- * the page's content and head. Also writes `404.html` (Vercel answers unknown
- * paths with it, status 404), `robots.txt` and, with `SITE_URL`, the sitemap.
- * The app loads through Vite's own SSR loader, so it needs no second build.
+ * Writes each page of `src/prerender.tsx` as its own HTML file into the
+ * built `dist`, so search and AI crawlers, which mostly do not run
+ * JavaScript, get the page's content and head. Also writes `404.html`
+ * (Vercel answers unknown paths with it, status 404), `robots.txt` and, with
+ * `SITE_URL`, the sitemap.
+ *
+ * `server` is a Vite SSR server for the app (`prerender/run.mjs`). It runs as
+ * its own process after `vite build`, not inside it: the build's module graph
+ * and this server together ran Vercel's 8 GB build machine out of memory.
  */
-export const prerender = (siteUrlValue: string | undefined): Plugin => {
+export const prerenderSite = async (
+  server: ViteDevServer,
+  { outDir, siteUrl: siteUrlValue }: { outDir: string; siteUrl?: string },
+) => {
   const siteUrl = parseSiteUrl(siteUrlValue);
-  let outDir = '';
-  let root = '';
-  let mode = '';
-  let configFile: string | undefined;
+  const { PRERENDERED_PATHS, render } = (await server.ssrLoadModule(
+    '/src/prerender.tsx',
+  )) as PrerenderModule;
 
-  return {
-    name: 'borrow-prerender',
-    apply: 'build',
-    configResolved(config) {
-      outDir = resolve(config.root, config.build.outDir);
-      root = config.root;
-      mode = config.mode;
-      configFile = config.configFile;
-    },
-    async closeBundle() {
-      // Loaded here, not at the top: the helpers above are unit-tested in jsdom.
-      const { createServer } = await import('vite');
-      const server = await createServer({
-        root,
-        mode,
-        configFile,
-        appType: 'custom',
-        logLevel: 'error',
-        server: { middlewareMode: true, hmr: false, ws: false },
-      });
+  const template = await readFile(join(outDir, 'index.html'), 'utf8');
+  const pages = await Promise.all(
+    PRERENDERED_PATHS.map(async (path) => ({
+      path,
+      ...(await render(path)),
+    })),
+  );
 
-      try {
-        const { PRERENDERED_PATHS, render } = (await server.ssrLoadModule(
-          '/src/prerender.tsx',
-        )) as PrerenderModule;
+  await Promise.all(
+    pages.map(({ path, markup, head }) =>
+      writeFile(
+        join(outDir, htmlFileFor(path)),
+        pageHtml(template, {
+          tags: headTags(head, { path, siteUrl }),
+          markup,
+        }),
+      ),
+    ),
+  );
 
-        const template = await readFile(join(outDir, 'index.html'), 'utf8');
-        const pages = await Promise.all(
-          PRERENDERED_PATHS.map(async (path) => ({
-            path,
-            ...(await render(path)),
-          })),
-        );
+  // Unknown paths: status 404 from Vercel, then the app sends the person to
+  // New loan.
+  const { NOT_FOUND_HEAD } = (await server.ssrLoadModule(
+    '/src/pageHead.ts',
+  )) as { NOT_FOUND_HEAD: PageHead };
 
-        await Promise.all(
-          pages.map(({ path, markup, head }) =>
-            writeFile(
-              join(outDir, htmlFileFor(path)),
-              pageHtml(template, {
-                tags: headTags(head, { path, siteUrl }),
-                markup,
-              }),
-            ),
-          ),
-        );
+  await writeFile(
+    join(outDir, '404.html'),
+    pageHtml(template, {
+      tags: headTags(NOT_FOUND_HEAD, { path: '/404', siteUrl }),
+      markup: '',
+    }),
+  );
+  await writeFile(join(outDir, 'robots.txt'), robotsTxt(siteUrl));
 
-        // Unknown paths: status 404 from Vercel, then the app sends the
-        // person to New loan.
-        const { NOT_FOUND_HEAD } = (await server.ssrLoadModule(
-          '/src/pageHead.ts',
-        )) as { NOT_FOUND_HEAD: PageHead };
-
-        await writeFile(
-          join(outDir, '404.html'),
-          pageHtml(template, {
-            tags: headTags(NOT_FOUND_HEAD, { path: '/404', siteUrl }),
-            markup: '',
-          }),
-        );
-        await writeFile(join(outDir, 'robots.txt'), robotsTxt(siteUrl));
-
-        if (siteUrl) {
-          await writeFile(
-            join(outDir, 'sitemap.xml'),
-            sitemapXml(
-              siteUrl,
-              pages.filter(({ head }) => !head.noindex).map(({ path }) => path),
-            ),
-          );
-        }
-      } finally {
-        await server.close();
-      }
-    },
-  };
+  if (siteUrl) {
+    await writeFile(
+      join(outDir, 'sitemap.xml'),
+      sitemapXml(
+        siteUrl,
+        pages.filter(({ head }) => !head.noindex).map(({ path }) => path),
+      ),
+    );
+  }
 };

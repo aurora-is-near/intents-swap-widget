@@ -27,8 +27,9 @@ yarn turbo run build typecheck lint test --filter=borrow
   route; `/swap` is the empty Swap section; all inside the shell layout route;
   any other path redirects to `/` in the app. Each route's title,
   description and noindex flag are its `staticData.head` (`src/pageHead.ts`).
-- **Prerender and SEO** (`vite-plugins/prerender.ts`, `src/prerender.tsx`):
-  after the build, each page in `PRERENDERED_PATHS` is rendered in Node and
+- **Prerender and SEO** (`prerender/`, `src/prerender.tsx`): after the
+  build, as its own step (`yarn prerender`, so it does not share the build's
+  memory), each page in `PRERENDERED_PATHS` is rendered in Node and
   written as its own HTML file (`index.html`, `positions.html`,
   `swap.html`) with its head tags, so crawlers that do not run JavaScript
   get the content; the browser hydrates it (`src/main.tsx`). `vercel.json`

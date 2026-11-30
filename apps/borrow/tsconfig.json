@@ -4,6 +4,7 @@
     "server",
     "api",
     "vite-plugins",
+    "prerender",
     "vite.config.ts",
     "vitest.config.ts"
   ],
