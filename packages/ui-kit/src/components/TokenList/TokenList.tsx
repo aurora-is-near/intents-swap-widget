@@ -18,9 +18,10 @@ export type TokenOption = {
   mark: { label: string; bg?: string; fg?: string; src?: string };
   /**
    * Such as `Ethereum · Base · Arbitrum`; ellipsised when too long, the full
-   * list in its tooltip.
+   * list in its tooltip. Left out (or empty), the row has no chains line,
+   * only the reason when it is unavailable.
    */
-  chainsLabel: string;
+  chainsLabel?: string;
   /** Such as `$3,120.40`. Shown when there is no `balanceLabel`. */
   priceLabel: string;
   /**
@@ -97,63 +98,70 @@ export const TokenRow = forwardRef<HTMLButtonElement, TokenRowProps>(
       ...props
     },
     ref,
-  ) => (
-    <button
-      ref={ref}
-      aria-pressed={selected}
-      className={cn(
-        'box-border flex w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 items-center gap-3 rounded-12 border-1.5 border-solid border-transparent bg-transparent px-2.5 py-2 text-left font-sans text-ink enabled:hover:bg-hov aria-pressed:border-limebd aria-pressed:bg-tint focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid',
-        className,
-      )}
-      disabled={disabled ?? option.unavailableReason !== undefined}
-      type={type}
-      {...props}>
-      {/* Line 245: 34px, letters 13px / 800. */}
-      <TokenMark
-        alt=""
-        aria-hidden="true"
-        bg={option.mark.bg}
-        className="text-13"
-        fg={option.mark.fg}
-        label={option.mark.label}
-        size={34}
-        src={option.mark.src}
-      />
-      {/* Symbol and chains (line 246), each one line: a squeezed symbol
+  ) => {
+    // The reason first, so a long chain list is what gets ellipsised.
+    const subline = [option.unavailableReason, option.chainsLabel]
+      .filter(Boolean)
+      .join(' · ');
+
+    return (
+      <button
+        ref={ref}
+        aria-pressed={selected}
+        className={cn(
+          'box-border flex w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 items-center gap-3 rounded-12 border-1.5 border-solid border-transparent bg-transparent px-2.5 py-2 text-left font-sans text-ink enabled:hover:bg-hov aria-pressed:border-limebd aria-pressed:bg-tint focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid',
+          className,
+        )}
+        disabled={disabled ?? option.unavailableReason !== undefined}
+        type={type}
+        {...props}>
+        {/* Line 245: 34px, letters 13px / 800. */}
+        <TokenMark
+          alt=""
+          aria-hidden="true"
+          bg={option.mark.bg}
+          className="text-13"
+          fg={option.mark.fg}
+          label={option.mark.label}
+          size={34}
+          src={option.mark.src}
+        />
+        {/* Symbol and chains (line 246), each one line: a squeezed symbol
           ellipsises instead of running under the price. */}
-      <span className="min-w-0 flex-1 leading-tight">
-        <span className="block truncate text-16 font-bold">
-          {option.symbol}
-        </span>
-        <span
-          className="block truncate text-12 text-mut2"
-          title={option.chainsLabel}>
-          {option.unavailableReason === undefined
-            ? option.chainsLabel
-            : `${option.unavailableReason} · ${option.chainsLabel}`}
-        </span>
-      </span>
-      {option.balanceLabel === undefined ? (
-        // Line 247: 14px / 600.
-        <span className="shrink-0 text-14 font-semibold">
-          {option.priceLabel}
-        </span>
-      ) : (
-        // A balance in the price's place: the price's type, right-aligned,
-        // with its USD value under it in the chains line's type.
-        <span className="shrink-0 text-right leading-tight">
-          <span className="block shrink-0 text-14 font-semibold">
-            {option.balanceLabel}
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate text-16 font-bold">
+            {option.symbol}
           </span>
-          {option.balanceUsdLabel === undefined ? null : (
-            <span className="block text-12 text-mut2">
-              {option.balanceUsdLabel}
+          {subline ? (
+            <span
+              className="block truncate text-12 text-mut2"
+              title={option.chainsLabel}>
+              {subline}
             </span>
-          )}
+          ) : null}
         </span>
-      )}
-    </button>
-  ),
+        {option.balanceLabel === undefined ? (
+          // Line 247: 14px / 600.
+          <span className="shrink-0 text-14 font-semibold">
+            {option.priceLabel}
+          </span>
+        ) : (
+          // A balance in the price's place: the price's type, right-aligned,
+          // with its USD value under it in the chains line's type.
+          <span className="shrink-0 text-right leading-tight">
+            <span className="block shrink-0 text-14 font-semibold">
+              {option.balanceLabel}
+            </span>
+            {option.balanceUsdLabel === undefined ? null : (
+              <span className="block text-12 text-mut2">
+                {option.balanceUsdLabel}
+              </span>
+            )}
+          </span>
+        )}
+      </button>
+    );
+  },
 );
 
 TokenRow.displayName = 'TokenRow';
