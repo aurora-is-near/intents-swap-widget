@@ -45,7 +45,7 @@ const supplyOptions = (form: LoanForm, filter: FilterValue) =>
             asset.markets.map(({ chain }) => chain),
           ),
         )
-        .map(reserveOption);
+        .map((asset) => reserveOption(asset));
 
 /** The chains the Supply picker filters by. */
 const supplyChains = (form: LoanForm) =>
@@ -58,11 +58,11 @@ const supplyChains = (form: LoanForm) =>
       );
 
 /**
- * The held balance's chain; not connected, the selected market's.
- * The selection, or the figures' stand-in when the LTV fits no market.
+ * The held balance's chain; not connected, the chosen market's, which is
+ * set only once the routes answer (none before).
  */
-const triggerChainOf = ({ funding, figuresMarket }: LoanForm) => {
-  const slug = funding.asset?.chain ?? figuresMarket?.chain;
+const triggerChainOf = ({ funding, market }: LoanForm) => {
+  const slug = funding.asset?.chain ?? market?.chain;
 
   return slug ? chainOf(slug) : undefined;
 };

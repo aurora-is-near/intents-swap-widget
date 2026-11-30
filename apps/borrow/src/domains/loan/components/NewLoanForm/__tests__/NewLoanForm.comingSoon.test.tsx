@@ -207,23 +207,19 @@ describe('NewLoanForm reserves the borrow action does not cover', () => {
 
     const list = await openPicker(user, borrowPicker, 'Choose token to borrow');
     const gho = list.getByRole('button', {
-      name: 'GHO Coming soon · Base $1.00',
+      name: 'GHO Coming soon $1.00',
     });
 
     expect(gho).toBeDisabled();
     // Covered on Arbitrum, not on Base: selectable, on Arbitrum only.
-    expect(
-      list.getByRole('button', { name: 'USDT Arbitrum $1.00' }),
-    ).toBeEnabled();
-    expect(
-      list.getByRole('button', { name: 'USDC Base · Arbitrum $1.00' }),
-    ).toBeEnabled();
+    expect(list.getByRole('button', { name: 'USDT $1.00' })).toBeEnabled();
+    expect(list.getByRole('button', { name: 'USDC $1.00' })).toBeEnabled();
 
     await user.click(gho);
 
     expect(borrowPicker()).toHaveAccessibleName('BORROW USDC Arbitrum');
 
-    await user.click(list.getByRole('button', { name: 'USDT Arbitrum $1.00' }));
+    await user.click(list.getByRole('button', { name: 'USDT $1.00' }));
 
     expect(borrowPicker()).toHaveAccessibleName('BORROW USDT Arbitrum');
   });

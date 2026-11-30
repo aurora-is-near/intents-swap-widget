@@ -131,6 +131,34 @@ describe('MarketList', () => {
     expect(aave).not.toHaveTextContent(/Base|Arbitrum/);
   });
 
+  it('leaves out a market 1Click has no route to', async () => {
+    renderList(fakeAdapter(), { excludedMarketIds: [ARB.id] });
+
+    const aave = await findCard('Aave');
+
+    await settled();
+
+    // Base, the only reachable chain, though Arbitrum lends cheaper.
+    expect(aave).toHaveTextContent(/^Aave4\.85%/);
+  });
+
+  it('says no market can be reached when every one with the pair is left out for its route', async () => {
+    renderList(fakeAdapter(), { excludedMarketIds: [BASE.id, ARB.id] });
+
+    expect(
+      await screen.findByText(
+        'No market for WETH / USDC can be reached from your balance right now.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('loads a provider while one of its routes is checked', async () => {
+    renderList(fakeAdapter(), { pendingMarketIds: [BASE.id] });
+
+    expect(await screen.findByText('Loading Aave')).toBeInTheDocument();
+    expect(liveText(/\d%/)).toHaveLength(0);
+  });
+
   it('shows one tile for a provider whose chains two adapters list', async () => {
     renderList([
       createFakeAdapter({ listMarkets: () => Promise.resolve([BASE]) }),

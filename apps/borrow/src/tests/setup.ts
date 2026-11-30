@@ -1,7 +1,9 @@
 // Registers the jest-dom matchers (toHaveAttribute, toBeInTheDocument, …).
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterEach } from 'vitest';
+import { afterEach, vi } from 'vitest';
+
+import { quoteRoute } from '@/domains/loan/utils/quoteRoute';
 
 // jsdom has no scrolling; the router's scroll restoration calls this on
 // every navigation.
@@ -36,7 +38,19 @@ if (!('PointerEvent' in window)) {
   });
 }
 
+/**
+ * Route checks quote through the intents API; no test reaches it. By default
+ * every route is open (the quote resolves); a test that needs a closed route
+ * mocks `quoteRoute` itself (`vi.mocked(quoteRoute).mockImplementation`).
+ */
+vi.mock('@/domains/loan/utils/quoteRoute', () => ({
+  quoteRoute: vi.fn(async () => ({})),
+}));
+
 afterEach(() => {
+  vi.mocked(quoteRoute)
+    .mockReset()
+    .mockResolvedValue({} as never);
   cleanup();
   window.localStorage.clear();
   delete document.documentElement.dataset.theme;

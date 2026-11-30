@@ -19,7 +19,9 @@ const PLAIN: Record<
   Exclude<CtaState['kind'], 'connect' | 'ready'>,
   { label: string; danger: boolean }
 > = {
+  noRoute: { label: 'No route right now', danger: true },
   enterAmount: { label: 'Enter an amount', danger: false },
+  findingMarket: { label: 'Finding the best market…', danger: false },
   insufficientBalance: { label: 'Insufficient balance', danger: true },
   ltvTooHigh: { label: 'LTV too high', danger: true },
   enterRecipient: { label: 'Enter recipient address', danger: false },

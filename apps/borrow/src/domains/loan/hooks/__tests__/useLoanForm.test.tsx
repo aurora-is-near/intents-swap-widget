@@ -1,3 +1,4 @@
+import { IntentsApiError } from '@aurora-is-near/intents-connect';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +19,7 @@ import {
 import type { BalancesMockState } from '@/tests/balancesMock';
 import type { LendingMarketAdapter } from '@/domains/markets/types';
 
+import { quoteRoute } from '../../utils/quoteRoute';
 import { useLoanForm } from '../useLoanForm';
 
 const balances = vi.hoisted(() => ({}) as BalancesMockState);
@@ -266,5 +268,146 @@ describe('useLoanForm market', () => {
     expect(form.current.market).toBeUndefined();
     // The chosen chain stands in for the figures.
     expect(form.current.figuresMarket?.id).toBe(FAKE_ARB.id);
+  });
+});
+
+describe('useLoanForm route checks', () => {
+  const ETH = {
+    assetId: 'nep141:base.omft.near',
+    symbol: 'ETH',
+    blockchain: 'base',
+    decimals: 18,
+    price: 3000,
+  };
+
+  /** Each WETH reserve delivered as its chain's native ETH: one route each. */
+  const routedAdapter = () =>
+    createFakeAdapter({
+      getMarketSnapshot: async (market) => {
+        const snapshot = await readFakeSnapshot(market);
+
+        return {
+          ...snapshot,
+          collateral: snapshot.collateral.map((reserve) => ({
+            ...reserve,
+            assetId: `nep141:${market.chain}.omft.near`,
+            nativeDelivery: true,
+          })),
+        };
+      },
+    });
+
+  const NO_LIQUIDITY = new IntentsApiError('No liquidity available', 400, {
+    message: 'No liquidity available',
+  });
+
+  /** 1Click has no route into the collateral on `chains`. */
+  const closeRoutes = (...chains: string[]) =>
+    vi.mocked(quoteRoute).mockImplementation(async (request) => {
+      if (
+        chains.some(
+          (chain) => request.destinationAsset === `nep141:${chain}.omft.near`,
+        )
+      ) {
+        throw NO_LIQUIDITY;
+      }
+
+      return {} as never;
+    });
+
+  /** Connected with 1.5 ETH on Base, and the markets read. */
+  const renderRouted = async () => {
+    const empty = emptyBalances();
+
+    balances.wallet = {
+      ...empty.wallet,
+      status: 'success',
+      tokens: [ETH],
+      balances: { [ETH.assetId]: '1500000000000000000' },
+    };
+    balances.supported = {
+      ...empty.supported,
+      status: 'success',
+      origins: [{ assetId: ETH.assetId }],
+    };
+
+    const adapter = routedAdapter();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={createTestQueryClient()}>
+        <MarketAdaptersProvider adapters={[adapter]}>
+          {children}
+        </MarketAdaptersProvider>
+      </QueryClientProvider>
+    );
+
+    const hook = renderHook(
+      () =>
+        useLoanForm({
+          connected: true,
+          walletFamily: 'evm',
+          address: CHECKSUMMED,
+        }),
+      { wrapper },
+    );
+
+    // Balances read and every market settled: the routes are being checked.
+    await waitFor(() => {
+      expect(hook.result.current.supply.status).toBe('ready');
+    });
+
+    return hook.result;
+  };
+
+  it('lends on the cheapest market the held asset can reach', async () => {
+    // Arbitrum lends USDC cheaper, but ETH on Base has no route there.
+    closeRoutes('arb');
+
+    const form = await renderRouted();
+
+    await waitFor(() => expect(form.current.market).toBeDefined());
+
+    expect(form.current.market?.chain).toBe('base');
+    expect(form.current.route.unreachableMarketIds).toEqual([FAKE_ARB.id]);
+    expect(form.current.route.summary).toMatchObject({
+      chainLabel: 'Base',
+      best: true,
+    });
+    expect(vi.mocked(quoteRoute)).toHaveBeenCalledWith(
+      expect.objectContaining({ refundTo: CHECKSUMMED, dry: true }),
+    );
+  });
+
+  it('chooses nothing, and borrows nothing, while the routes are checked', async () => {
+    vi.mocked(quoteRoute).mockImplementation(
+      () => new Promise<never>(() => {}),
+    );
+
+    const form = await renderRouted();
+
+    act(() => form.current.setAmount('1'));
+
+    expect(form.current.route.checking).toBe(true);
+    expect(form.current.route.pendingMarketIds).toHaveLength(2);
+    expect(form.current.market).toBeUndefined();
+    expect(form.current.cta.kind).toBe('findingMarket');
+    expect(form.current.borrowRequest).toBeUndefined();
+  });
+
+  it('has no route, and borrows nothing, when no market can be reached', async () => {
+    closeRoutes('base', 'arb');
+
+    const form = await renderRouted();
+
+    await waitFor(() => expect(form.current.route.noRoute).toBe(true));
+
+    act(() => form.current.setAmount('1'));
+
+    // The new amount is checked again: "finding" until it answers.
+    await waitFor(() => expect(form.current.cta.kind).toBe('noRoute'), {
+      timeout: 2000,
+    });
+
+    expect(form.current.market).toBeUndefined();
+    expect(form.current.borrowRequest).toBeUndefined();
   });
 });

@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { IntentsApiError } from '@aurora-is-near/intents-connect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MarketAdaptersProvider } from '@/domains/markets/providers/MarketAdaptersProvider';
@@ -24,6 +25,7 @@ import type {
   MarketSnapshot,
 } from '@/domains/markets/types';
 
+import { quoteRoute } from '../../../utils/quoteRoute';
 import { NewLoanForm } from '../NewLoanForm';
 import type { BorrowRequest } from '../../../hooks/useLoanForm';
 
@@ -143,6 +145,25 @@ const SNAPSHOTS: Readonly<Record<string, MarketSnapshot>> = {
 };
 
 /**
+ * `SNAPSHOTS`, each WETH reserve delivered natively as its own chain's gas
+ * token, as Aave's are: each market's route then has its own destination.
+ */
+const NATIVE_SNAPSHOTS: Readonly<Record<string, MarketSnapshot>> =
+  Object.fromEntries(
+    Object.entries(SNAPSHOTS).map(([id, snapshot]) => [
+      id,
+      {
+        ...snapshot,
+        collateral: snapshot.collateral.map((reserve) => ({
+          ...reserve,
+          assetId: `nep141:${snapshot.market.chain}.omft.near`,
+          nativeDelivery: true,
+        })),
+      },
+    ]),
+  );
+
+/**
  * `SNAPSHOTS` with `reserves` added to the collateral of the markets in
  * `marketIds`.
  */
@@ -186,7 +207,8 @@ const ARB_TOKEN = weth({
 /**
  * Renders the form over `snapshots`, and any `more` providers, and waits for
  * the market list to select `selected` (Aave on Arbitrum, its chosen chain,
- * by default). The cards name no chain: a card is told by its APR.
+ * by default). The cards name no chain: a card is told by its APR. With
+ * `selected: null` it waits for nothing (no market will be chosen).
  */
 const renderForm = async ({
   snapshots = SNAPSHOTS,
@@ -197,7 +219,7 @@ const renderForm = async ({
 }: {
   snapshots?: Readonly<Record<string, MarketSnapshot>>;
   more?: LendingMarketAdapter[];
-  selected?: RegExp;
+  selected?: RegExp | null;
   onBorrow?: (request: BorrowRequest) => void;
   onSwap?: () => void;
 } = {}) => {
@@ -221,7 +243,19 @@ const renderForm = async ({
     </QueryClientProvider>,
   );
 
+  if (selected === null) {
+    return;
+  }
+
   // The markets loaded: the selected card is pressed.
+  await screen.findByRole('button', { name: selected, pressed: true });
+
+  // Connected, the route checks answer (stubbed in `src/tests/setup.ts`)
+  // before a market is chosen.
+  await waitFor(() => {
+    expect(screen.queryByText('Checking routes…')).not.toBeInTheDocument();
+  });
+
   await screen.findByRole('button', { name: selected, pressed: true });
 };
 
@@ -250,6 +284,164 @@ beforeEach(() => {
 });
 
 describe('NewLoanForm', () => {
+  describe('route checks', () => {
+    const NO_LIQUIDITY = new IntentsApiError('No liquidity available', 400, {
+      message: 'No liquidity available',
+    });
+
+    /** No 1Click route into the collateral on `chains`. */
+    const closeRoutes = (...chains: string[]) =>
+      vi.mocked(quoteRoute).mockImplementation(async (request) => {
+        if (
+          chains.some(
+            (chain) => request.destinationAsset === `nep141:${chain}.omft.near`,
+          )
+        ) {
+          throw NO_LIQUIDITY;
+        }
+
+        return {} as never;
+      });
+
+    const chosenRoute = () =>
+      screen.getByRole('region', { name: 'Chosen route' });
+
+    beforeEach(() => {
+      setConnected(true);
+      holdBalances();
+    });
+
+    it('lends where the collateral can arrive: the lowest rate among the reachable markets', async () => {
+      // Arbitrum lends USDC cheaper (4.41%), but ETH has no route there.
+      closeRoutes('arb');
+
+      await renderForm({
+        snapshots: NATIVE_SNAPSHOTS,
+        selected: /\bAave 4\.85%/,
+      });
+
+      expect(chosenRoute()).toHaveTextContent(
+        'ETH→toUSDCBest deal4.85% APRPool on Base network',
+      );
+      expect(borrowPicker()).toHaveAccessibleName('BORROW USDC Base');
+      expect(
+        screen.queryByRole('button', { name: /\bAave 4\.41%/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('compares the checked pools when expanded, collapsed at first', async () => {
+      const user = userEvent.setup();
+
+      closeRoutes('arb');
+
+      await renderForm({
+        snapshots: NATIVE_SNAPSHOTS,
+        selected: /\bAave 4\.85%/,
+      });
+
+      const toggle = within(chosenRoute()).getByRole('button');
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(
+        screen.queryByRole('list', { name: 'Compared pools' }),
+      ).not.toBeInTheDocument();
+      // The list it controls is in the page, hidden.
+      expect(
+        document.getElementById(toggle.getAttribute('aria-controls') ?? ''),
+      ).not.toBeVisible();
+
+      await user.click(toggle);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(
+        within(screen.getByRole('list', { name: 'Compared pools' }))
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual(['Aave · Base4.85%Best deal', 'Aave · Arbitrum4.41%No route']);
+
+      await user.click(toggle);
+
+      expect(
+        screen.queryByRole('list', { name: 'Compared pools' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('takes the best of every reachable market', async () => {
+      await renderForm({ snapshots: NATIVE_SNAPSHOTS });
+
+      expect(chosenRoute()).toHaveTextContent(
+        'ETH→toUSDCBest deal4.41% APRPool on Arbitrum network',
+      );
+      expect(vi.mocked(quoteRoute)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          originAsset: ETH.assetId,
+          destinationAsset: 'nep141:arb.omft.near',
+          dry: true,
+        }),
+      );
+    });
+
+    it('drops a borrow asset lent only where the collateral cannot arrive', async () => {
+      const user = userEvent.setup();
+
+      // USDT is lent on Base only.
+      closeRoutes('base');
+
+      await renderForm({ snapshots: NATIVE_SNAPSHOTS });
+
+      await user.click(borrowPicker());
+
+      const borrowList = within(
+        screen.getByRole('dialog', { name: 'Choose token to borrow' }),
+      );
+
+      expect(
+        borrowList.getByRole('button', { name: 'USDC $1.00' }),
+      ).toBeInTheDocument();
+      expect(
+        borrowList.queryByRole('button', { name: /^USDT / }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('names no chain and chooses nothing while the routes are checked', async () => {
+      vi.mocked(quoteRoute).mockImplementation(
+        () => new Promise<never>(() => {}),
+      );
+
+      await renderForm({ snapshots: NATIVE_SNAPSHOTS, selected: null });
+
+      expect(await screen.findByText('Checking routes…')).toBeInTheDocument();
+      expect(borrowPicker()).toHaveAccessibleName('BORROW USDC');
+      // The held balance's own chain stays on the Supply trigger.
+      expect(supplyPicker()).toHaveAccessibleName('SUPPLY ETH Base');
+      expect(
+        screen.queryByRole('region', { name: 'Chosen route' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /^Aave /, pressed: true }),
+      ).not.toBeInTheDocument();
+
+      await userEvent.setup().type(amountField(), '1');
+
+      expect(
+        screen.getByRole('button', { name: 'Finding the best market…' }),
+      ).toBeDisabled();
+    });
+
+    it('says so, and borrows nothing, when no market can be reached', async () => {
+      closeRoutes('base', 'arb');
+
+      await renderForm({ snapshots: NATIVE_SNAPSHOTS, selected: null });
+
+      expect(
+        await screen.findByRole('button', { name: 'No route right now' }),
+      ).toBeDisabled();
+      expect(
+        screen.getByText(/1Click can’t bring ETH on Base to a lending market/),
+      ).toBeInTheDocument();
+    });
+  });
+
   describe('not connected', () => {
     it('shows the default pair, WETH / USDC, and no balances', async () => {
       const user = userEvent.setup();
@@ -283,7 +475,7 @@ describe('NewLoanForm', () => {
       );
 
       expect(
-        borrowList.getByRole('button', { name: 'USDC Arbitrum $1.00' }),
+        borrowList.getByRole('button', { name: 'USDC $1.00' }),
       ).toBeInTheDocument();
       expect(
         borrowList.queryByRole('button', { name: /^USDT / }),
@@ -314,6 +506,17 @@ describe('NewLoanForm', () => {
       expect(supplyPicker()).toHaveAccessibleName('SUPPLY ARB Arbitrum');
     });
 
+    it('shows the chosen market as the route, from the collateral alone', async () => {
+      await renderForm();
+
+      expect(
+        screen.getByRole('region', { name: 'Chosen route' }),
+      ).toHaveTextContent(
+        'WETH→toUSDCBest deal4.41% APRPool on Arbitrum network',
+      );
+      expect(vi.mocked(quoteRoute)).not.toHaveBeenCalled();
+    });
+
     it('works out the loan from an amount, with oracle prices', async () => {
       const user = userEvent.setup();
 
@@ -335,25 +538,6 @@ describe('NewLoanForm', () => {
   });
 
   describe('with WETH delivered as native ETH', () => {
-    /**
-     * The fake markets, each WETH reserve delivered natively as its own
-     * chain's gas token, as Aave's are.
-     */
-    const NATIVE_SNAPSHOTS: Readonly<Record<string, MarketSnapshot>> =
-      Object.fromEntries(
-        Object.entries(SNAPSHOTS).map(([id, snapshot]) => [
-          id,
-          {
-            ...snapshot,
-            collateral: snapshot.collateral.map((reserve) => ({
-              ...reserve,
-              assetId: `nep141:${snapshot.market.chain}.omft.near`,
-              nativeDelivery: true,
-            })),
-          },
-        ]),
-      );
-
     it('still lists the collateral once, as WETH', async () => {
       const user = userEvent.setup();
 
@@ -469,7 +653,11 @@ describe('NewLoanForm', () => {
 
       holdToken(BTC, '10000000');
 
-      await renderForm({ snapshots: withCollateral([FAKE_BASE.id], cbbtc) });
+      // The BTC, worth most, funds the loan: cbBTC on Base, at 4.85%.
+      await renderForm({
+        snapshots: withCollateral([FAKE_BASE.id], cbbtc),
+        selected: /\bAave 4\.85%/,
+      });
 
       const list = await openSupply(user);
 
@@ -615,14 +803,12 @@ describe('NewLoanForm', () => {
       );
 
       expect(
-        borrowList.getByRole('button', { name: 'USDC Base · Arbitrum $1.00' }),
+        borrowList.getByRole('button', { name: 'USDC $1.00' }),
       ).toBeInTheDocument();
       // Only the assets: the loan's chain is the market's, never picked here.
       expect(borrowList.queryByRole('group')).not.toBeInTheDocument();
 
-      await user.click(
-        borrowList.getByRole('button', { name: 'USDT Base $1.00' }),
-      );
+      await user.click(borrowList.getByRole('button', { name: 'USDT $1.00' }));
 
       // Only Base lends USDT, so Aave's loan moves there.
       expect(borrowPicker()).toHaveAccessibleName('BORROW USDT Base');
@@ -864,9 +1050,9 @@ describe('NewLoanForm', () => {
       expect(screen.getByText('liq. 82.5%')).toBeInTheDocument();
       expect(received()).toHaveTextContent('4,905');
       expect(feeRow()).toHaveTextContent('−0.006 WETH');
-      // The triggers keep the stand-in's chain.
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY WETH Arbitrum');
-      expect(borrowPicker()).toHaveAccessibleName('BORROW USDC Arbitrum');
+      // No market is chosen, so the triggers name no chain.
+      expect(supplyPicker()).toHaveAccessibleName('SUPPLY WETH');
+      expect(borrowPicker()).toHaveAccessibleName('BORROW USDC');
       // A stand-in for the figures only: no market is selected.
       expect(
         screen.queryByRole('button', { name: /^Aave /, pressed: true }),

@@ -38,9 +38,13 @@ export function NewLoanForm({
   onSwap?: () => void;
   borrowing?: boolean;
 }) {
-  const { isConnected, family } = useWallet();
+  const { isConnected, family, address } = useWallet();
   const connectWallet = useConnectWallet();
-  const form = useLoanForm({ connected: isConnected, walletFamily: family });
+  const form = useLoanForm({
+    connected: isConnected,
+    walletFamily: family,
+    address,
+  });
 
   return (
     <div className="flex flex-wrap items-start gap-6">
@@ -76,6 +80,8 @@ export function NewLoanForm({
             provider, for the form's pair and loan size. */}
         <MarketList
           disabledIds={form.disabledMarketIds}
+          excludedMarketIds={form.route.unreachableMarketIds}
+          pendingMarketIds={form.route.pendingMarketIds}
           loanUsd={form.loanUsd}
           pair={form.pair}
           selectedId={form.market?.provider}

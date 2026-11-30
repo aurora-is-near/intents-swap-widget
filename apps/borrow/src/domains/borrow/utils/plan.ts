@@ -10,8 +10,11 @@ import type {
 
 import type { BorrowParams } from './recipe';
 
-/** Basis points the bridge may slip by. */
-const BORROW_SLIPPAGE_BPS = 100;
+/**
+ * Basis points the bridge may slip by. The form's route checks quote with
+ * it too (`routeQuoteRequest`), so they ask what the borrow will.
+ */
+export const BORROW_SLIPPAGE_BPS = 100;
 
 /** The wallet token a borrow is funded with. */
 export type BorrowOrigin = {

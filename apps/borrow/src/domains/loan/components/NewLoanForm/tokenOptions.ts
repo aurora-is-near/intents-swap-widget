@@ -116,16 +116,23 @@ export const fundingOption = (asset: FundingAsset): TokenOption => ({
 });
 
 /**
- * A reserve as a picker row: the chains of its markets and its price;
- * disabled, "Coming soon", when the borrow action does not cover it yet.
- * The artboards draw no such row, so it takes the funding picker's
- * disabled-with-reason treatment ("Not supported yet").
+ * A reserve as a picker row: the chains of its markets (unless `chains` is
+ * off) and its price; disabled, "Coming soon", when the borrow action does
+ * not cover it yet. The artboards draw no such row, so it takes the funding
+ * picker's disabled-with-reason treatment ("Not supported yet"). The Borrow
+ * picker leaves the chains out: the loan's chain is chosen for it, by route
+ * and rate, not picked with the asset.
  */
-export const reserveOption = (asset: ReserveAsset): TokenOption => ({
+export const reserveOption = (
+  asset: ReserveAsset,
+  { chains = true }: { chains?: boolean } = {},
+): TokenOption => ({
   id: asset.symbol,
   symbol: asset.symbol,
   mark: markOf(asset.symbol),
-  chainsLabel: asset.markets.map(({ chainLabel }) => chainLabel).join(' · '),
+  chainsLabel: chains
+    ? asset.markets.map(({ chainLabel }) => chainLabel).join(' · ')
+    : undefined,
   priceLabel: `$${(asset.priceUsd > 10 ? USD_ROUND : USD_CENTS).format(asset.priceUsd)}`,
   unavailableReason: asset.comingSoon ? 'Coming soon' : undefined,
 });

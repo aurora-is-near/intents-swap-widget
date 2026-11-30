@@ -9,6 +9,7 @@ import type { LoanFigures } from './loanFigures';
 import type { LoanInMarket } from './loanInMarket';
 import type { MarketPair } from './marketRows';
 import type { ReserveAsset } from './reserveAssets';
+import type { RouteSummary } from './routes';
 
 /*
  * The New loan form's shape (`useLoanForm`'s result), and the small
@@ -89,6 +90,19 @@ export type LoanForm = {
    * of: shown off, not pickable.
    */
   disabledMarketIds: string[];
+  /** The 1Click routes to the markets, and what the route banner says. */
+  route: {
+    /** Routes from a held balance are being checked. */
+    checking: boolean;
+    /** Checked, and no market can be reached from the held balance. */
+    noRoute: boolean;
+    /** Markets 1Click has no route to: left out of the market list. */
+    unreachableMarketIds: string[];
+    /** Markets whose route check is still out. */
+    pendingMarketIds: string[];
+    /** Set once resolved with a market chosen. */
+    summary: RouteSummary | undefined;
+  };
   /**
    * Keeps the picked provider (`LendingMarket.provider`); while it does not
    * fit the LTV, the selection is BEST.

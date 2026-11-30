@@ -14,6 +14,7 @@ const READY: CtaInput = {
   borrowAmount: 1_234n * USDC,
   borrow: { symbol: 'USDC', decimals: 6 },
   market: { name: 'Aave' },
+  route: 'ok',
   sendToOther: false,
   recipient: { status: 'empty' },
 };
@@ -22,6 +23,21 @@ const kindOf = (overrides: Partial<CtaInput>) =>
   ctaState({ ...READY, ...overrides }).kind;
 
 describe('ctaState', () => {
+  it('says there is no route before anything else, once connected', () => {
+    expect(kindOf({ route: 'none', amount: 0n })).toBe('noRoute');
+    expect(kindOf({ route: 'none', connected: false })).toBe('connect');
+  });
+
+  it('is finding a market while the routes are checked, whatever the amount', () => {
+    expect(kindOf({ route: 'checking', market: undefined })).toBe(
+      'findingMarket',
+    );
+    expect(kindOf({ route: 'checking', borrowAmount: 0n })).toBe(
+      'findingMarket',
+    );
+    expect(kindOf({ route: 'ok', market: undefined })).toBe('ltvTooHigh');
+  });
+
   it('is ready with the borrow amount, symbol and market name for the label', () => {
     expect(ctaState(READY)).toEqual({
       kind: 'ready',
