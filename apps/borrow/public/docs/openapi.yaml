@@ -1,0 +1,1160 @@
+openapi: 3.1.0
+info:
+  title: Borrow lending API (proposal)
+  version: 0.1.0
+  description: |
+    Backend replacement for every Aave V3 interaction the Borrow app makes from
+    the browser today: market reads (reserves, oracle prices, rates, caps,
+    liquidity), a user's live on-chain balances, the positions list (now
+    vaults.fyi), and the borrow / repay / withdraw recipes built from the
+    pinned hosted Intents Connect actions.
+
+    Conventions:
+    - uint256 values (atomic amounts, oracle prices, block numbers) are decimal
+      strings, never JSON numbers.
+    - The unit is in the field name: `…Bps` is basis points (7500 = 75%),
+      `…Wad` is 1e18-scaled, `…Base` is the oracle's base currency; a ratio
+      with no suffix is a fraction (0.0485 = 4.85%). The same idea has the
+      same name everywhere (`maxLtv…`, `liquidationThreshold…`, `health…`).
+    - Market reads are pinned to one block (head − 1), reported as `blockNumber`.
+    - A failed read is an error, never an empty list (the positions list
+      reports partial failures instead; see `listPositions`).
+    - Chains are keyed by `chainId`. `chain` is the Intents Connect slug
+      (`base`, `arb`, `pol`, …) where Intents Connect knows the chain, never
+      vaults.fyi's network names.
+    - Reads that may be cached take `fresh=true`, which bypasses every cache
+      and reads the chain now. A check right before the user confirms always
+      uses it.
+    - Requests are closed (unknown fields are refused); responses are open
+      and may gain fields, which clients ignore. The exception is `Step`,
+      whose five keys are fixed by the Intents Connect API.
+
+    Shared constants: the intents an execution is filed under
+    (`aave_borrow`, `aave_repay`, `aave_withdraw`; schema `Intent`) are a
+    contract, not only a response field. The client finds in-flight
+    executions by them after a reload, before any recipe is fetched, so they
+    never change without a client release.
+
+    Auth is not decided yet; `security` is left empty.
+servers:
+  - url: https://api.example.com
+security: []
+tags:
+  - name: Markets
+    description: Aave market data and live account balances (on-chain reads).
+  - name: Positions
+    description: The My positions list (replaces the vaults.fyi reader).
+  - name: Recipes
+    description: |
+      Borrow, repay and withdraw steps from the pinned hosted actions.
+
+      **Under discussion: this may stay client-side.** It does not talk to
+      Aave; it resolves hosted Intents Connect actions. Today the browser
+      resolves them itself with an expected sha256 hash, so a changed action
+      is refused (409) before it runs. Served from this backend, the backend
+      becomes a party the user must trust: it could return any steps, which
+      the user's intermediary executes with the user's funds. The client
+      still checks the resolution against its own pin and recipe
+      (`actionMatchesRecipe`), but it cannot check the steps against the
+      script; only the action service can. If kept here, the backend's pins
+      and input mapping must be reviewed like code.
+
+paths:
+  /v1/lending/markets:
+    get:
+      tags: [Markets]
+      operationId: listMarkets
+      summary: List lending markets
+      description: Replaces `listMarkets()` and the hard-coded `AAVE_V3_MARKETS` registry.
+      responses:
+        '200':
+          description: Markets Borrow serves.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [markets]
+                properties:
+                  markets:
+                    type: array
+                    items: { $ref: '#/components/schemas/LendingMarket' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/Upstream' }
+        default: { $ref: '#/components/responses/Internal' }
+
+  /v1/lending/markets/{marketId}/snapshot:
+    get:
+      tags: [Markets]
+      operationId: getMarketSnapshot
+      summary: Reserves, prices, rates, caps and liquidity of one market
+      description: |
+        Replaces `getMarketSnapshot()`: `readAaveReserves` (PoolDataProvider and
+        AaveOracle multicall), the 1Click supported-token intersection and
+        `markCoverage`.
+
+        Keeps today's rules: drops inactive, frozen or paused reserves, and
+        those 1Click does not deliver; drops isolation-mode or LTV-0
+        collateral; marks a reached cap `cap-reached` and a reserve the borrow
+        action does not cover `coming-soon`. A zero oracle price is an error.
+
+        Cached for the market list; `fresh=true` for the reads right before
+        confirm (`quoteBorrow`'s liquidity check, the steps-only retry's
+        re-sizing), which must see the price and liquidity now.
+      parameters:
+        - $ref: '#/components/parameters/MarketId'
+        - $ref: '#/components/parameters/Fresh'
+      responses:
+        '200':
+          description: The market's reserves, all read at `blockNumber`.
+          headers:
+            Cache-Control:
+              description: |
+                A short shared cache for the market list (the client treats a
+                read as fresh for 60 s); `no-store` for a `fresh=true` read.
+              schema: { type: string, examples: ['public, max-age=30', 'no-store'] }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketSnapshot' }
+        '404': { $ref: '#/components/responses/UnknownMarket' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/Upstream' }
+        default: { $ref: '#/components/responses/Internal' }
+
+  /v1/lending/markets/{marketId}/user-position:
+    get:
+      tags: [Markets]
+      operationId: getUserPosition
+      summary: An account's live supplied and debt balances
+      description: |
+        Replaces `readUserPosition()` (`getUserReserveData` per asset). Repay
+        and withdraw amounts are sized from this, so it must be a live
+        on-chain read: never from an indexer, never cached.
+
+        Also returns the account's totals (`Pool.getUserAccountData`) from the
+        same block, for display (a live health factor in the repay dialog).
+        They are not a safety check: the withdraw's "no debt left" check
+        still asks for every borrowable reserve in `assets` and requires each
+        `variableDebt` to be `0`.
+      parameters:
+        - $ref: '#/components/parameters/MarketId'
+        - name: owner
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Address' }
+        - name: assets
+          in: query
+          required: true
+          description: Reserve addresses, comma-separated.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            items: { $ref: '#/components/schemas/Address' }
+      responses:
+        '200':
+          description: Balances at `blockNumber`, in the order the assets were asked for.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketUserPosition' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/UnknownMarket' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/Upstream' }
+        default: { $ref: '#/components/responses/Internal' }
+
+  /v1/lending/markets/{marketId}/intermediary-balance:
+    get:
+      tags: [Markets]
+      operationId: getIntermediaryBalance
+      summary: Collateral waiting at the intermediary
+      description: |
+        Replaces `readWaitingCollateral` (the SDK's `getIntermediaryBalance`
+        over Borrow's RPC): what the intermediary holds of a collateral on the
+        market's chain, read before a steps-only borrow retry spends it. Not
+        an Aave read, but the last browser RPC call besides them. Live, never
+        cached; an RPC failure is an error, never a zero.
+      parameters:
+        - $ref: '#/components/parameters/MarketId'
+        - name: intermediary
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Address' }
+        - name: asset
+          in: query
+          required: true
+          description: The collateral reserve; with `nativeDelivery`, the wrapped-native reserve.
+          schema: { $ref: '#/components/schemas/Address' }
+        - name: nativeDelivery
+          in: query
+          required: false
+          description: Read the chain's gas-token balance instead of the ERC-20's.
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: The balance.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [asset, nativeDelivery, balance]
+                properties:
+                  asset: { $ref: '#/components/schemas/Address' }
+                  nativeDelivery: { type: boolean }
+                  balance:
+                    $ref: '#/components/schemas/Atomic'
+                    description: Atomic units of the collateral (of the gas token with `nativeDelivery`).
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/UnknownMarket' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/Upstream' }
+        default: { $ref: '#/components/responses/Internal' }
+
+  /v1/lending/positions:
+    get:
+      tags: [Positions]
+      operationId: listPositions
+      summary: The user's loans, from the intermediary and the wallet
+      description: |
+        Replaces the whole vaults.fyi reader (`readOwnerPositions`,
+        `readMarketPosition`, `readMarketRisk`) and the merge `usePositions`
+        does today:
+
+        - Loans with debt of every owner: the intermediary, and `wallet` when
+          given.
+        - The intermediary's loan in each of Borrow's markets even without
+          debt (a repaid loan: collateral left). Only the intermediary's: the
+          wallet's own collateral without debt is a deposit, not a loan.
+        - Merged by loan `id`; health, LTV, liquidation figures and status
+          come computed.
+        - `manageable` is true only for a loan in one of Borrow's markets
+          (`lendingMarketId` set) held by `intermediary`.
+
+        Each underlying read is independent: a failed one leaves the others'
+        loans in place, sets `partial` and is listed in `failures`, so one
+        upstream failure never blanks the page. Only when every loan read
+        fails is the answer an error (502).
+
+        Borrow's own markets should be read on-chain for the intermediary
+        (the same reads as `user-position`), which removes the indexer lag
+        that the client covers with its "settled" marks today; each loan says
+        where it came from (`source`, `asOf`).
+      parameters:
+        - name: intermediary
+          in: query
+          required: true
+          description: The user's Intents Connect intermediary (EVM), which holds Borrow's loans.
+          schema: { $ref: '#/components/schemas/Address' }
+        - name: wallet
+          in: query
+          required: false
+          description: The connected wallet, when it is an EVM address; its loans with debt are listed too (read-only).
+          schema: { $ref: '#/components/schemas/Address' }
+        - $ref: '#/components/parameters/Fresh'
+      responses:
+        '200':
+          description: |
+            The loans read, loans with debt first, then repaid ones. The
+            client reads again every 60 s and on focus, and with `fresh=true`
+            once a repay or withdraw is done.
+          headers:
+            Cache-Control:
+              description: |
+                Per user, so private. Short: each vaults.fyi read spends
+                credits, and loans move with prices. `no-store` for
+                `fresh=true`.
+              schema: { type: string, examples: ['private, max-age=30', 'no-store'] }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PositionsResponse' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/Upstream' }
+        default: { $ref: '#/components/responses/Internal' }
+
+  /v1/lending/recipes/resolve:
+    post:
+      tags: [Recipes]
+      operationId: resolveRecipe
+      summary: Resolve a borrow, repay or withdraw into its steps
+      description: |
+        Replaces the hosted-action call inside `borrowRecipe` /
+        `repayRecipe` / `withdrawRecipe` (`resolveAction`). The backend maps
+        the reserves to the action's inputs and resolves the pinned hosted
+        action; the answer is the action service's own resolution, unchanged.
+
+        The recipe itself (id, intent, title, flow, destination) stays
+        client-side: plan builders create it synchronously, and it is built
+        from the snapshot (`label`, `assetId`, `nativeDelivery`).
+
+        Client side, the SDK's `actionRecipe` is kept as is, with an `api`
+        whose `resolveAction` posts here. So `actionMatchesRecipe` still
+        checks every resolution: version, hash, execution type, flow shape,
+        delivered asset, intent and title.
+
+        **Pins.** The client sends the pin bundled in its own release
+        (`action`), never one read from this API: only a reviewed client
+        release may change what the user's intermediary runs. The backend
+        resolves exactly that pin and refuses one it does not hold with
+        `ACTION_CHANGED` (409); the action service refuses a changed script
+        the same way, and `actionMatchesRecipe` checks the answer against the
+        same bundled pin.
+
+        **Inputs.** The backend maps each request to the action's inputs as
+        the client's adapter does today. `chain` is the action's chain id
+        (`base`, `arb`, `pol`) and the asset fields are the action's token
+        symbols, both from the backend's copy of the action's token tables.
+
+        | Request | Action | Inputs |
+        |---|---|---|
+        | borrow, bridge-in | `aave-v3-borrow` | `chain`, `collateral`, `borrowAsset`, `borrowAmount`, `recipient` = `params.recipient` or else `ctx.userAddress`, `originAsset`, `amount` = `params.originAmount` |
+        | borrow, steps-only | `aave-v3-borrow` | as bridge-in, but `amount` = `ctx.amount` and no `originAsset` |
+        | repay, bridge-in | `aave-v3-repay` | `chain`, `debtAsset`, `originAsset`, `amount` = `params.amount`, `swapType` = `EXACT_OUTPUT` |
+        | repay, steps-only | `aave-v3-repay` | `chain`, `debtAsset`, `amount` = `ctx.amount` |
+        | withdraw | `aave-v3-withdraw` | `chain`, `collateral`, `amount` = `ctx.amount`, `destinationAsset`, `recipient`, `payoutStep` = `false` (the runner appends its own payout; `true` would pay out twice) |
+
+        **Errors from the action service** are mapped so the client's
+        adapter can rethrow them as `IntentsConnectActionsApiError` with
+        the same `status` and `body: { error: message }`, which the app's
+        error handling (`apiErrorMessage`) already reads:
+
+        | Action service | This API |
+        |---|---|
+        | 409 hash mismatch | 409 `ACTION_CHANGED` |
+        | 404 unknown action or version | 409 `ACTION_CHANGED` (the pin is gone) |
+        | 400 invalid inputs, or a script failure with a reason | 422 `ACTION_REJECTED`, `message` = the action's reason verbatim (such as `No liquidity available`) |
+        | unreachable, 5xx | 502 `UPSTREAM_ACTIONS` |
+
+        Stateless; the runner may call it more than once with different
+        `ctx.amount` values. Guards: on bridge-in `ctx.amount` must be
+        `{MIN_AMOUNT_OUT}` and the origin fields are required (enforced in
+        the schema); otherwise `ctx.amount` is a literal.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResolveRequest' }
+            examples:
+              borrowBridgeIn:
+                value:
+                  action:
+                    id: aave-v3-borrow
+                    version: 2
+                    sha256Hash: 5ccfbbdb08e6842621d1b64f08038b52e45d69dd712707c7e28c5ad70f753f02
+                  selector:
+                    kind: borrow
+                    marketId: aave-v3:base
+                    collateral: { asset: '0x4200000000000000000000000000000000000006', nativeDelivery: true }
+                    borrow: { asset: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' }
+                    flow: bridge-in
+                  ctx:
+                    intermediary: '0x1111111111111111111111111111111111111111'
+                    userAddress: '0x2222222222222222222222222222222222222222'
+                    amount: '{MIN_AMOUNT_OUT}'
+                  params:
+                    borrowAmount: '250000000'
+                    originAsset: nep141:eth.omft.near
+                    originAmount: '200000000000000000'
+      responses:
+        '200':
+          description: The hosted action's resolution, as the action service answers it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActionResolution' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/UnknownMarket' }
+        '409': { $ref: '#/components/responses/ActionChanged' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/Upstream' }
+        default: { $ref: '#/components/responses/Internal' }
+
+components:
+  parameters:
+    MarketId:
+      name: marketId
+      in: path
+      required: true
+      description: Percent-encoded, such as `aave-v3%3Abase`.
+      schema: { $ref: '#/components/schemas/MarketId' }
+    Fresh:
+      name: fresh
+      in: query
+      required: false
+      description: Bypass every cache and read now; the answer is `no-store`.
+      schema: { type: boolean, default: false }
+
+  responses:
+    InvalidRequest:
+      description: '`INVALID_REQUEST`: malformed input or a broken guard.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UnknownMarket:
+      description: '`UNKNOWN_MARKET`: no such market.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unprocessable:
+      description: |
+        `UNSUPPORTED_RESERVE`: the action does not cover the reserve or pair.
+        `ACTION_NOT_PUBLISHED`: the backend has no pin for the action (its
+        `LendingMarket.actions` entry is `null`). The client checks that
+        first, so this only happens when a pin was withdrawn in between.
+        `ACTION_REJECTED`: the action service refused the inputs or the
+        script failed; `message` is its reason, verbatim.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ActionChanged:
+      description: '`ACTION_CHANGED`: the hosted action no longer matches its pinned hash.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: '`RATE_LIMITED`: too many requests from this client; retry after `Retry-After`.'
+      headers:
+        Retry-After:
+          description: Seconds to wait.
+          schema: { type: integer, minimum: 0 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Internal:
+      description: '`INTERNAL`: an unexpected server error. Nothing was spent; safe to retry.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Upstream:
+      description: |
+        `UPSTREAM_RPC`, `UPSTREAM_ONECLICK`, `UPSTREAM_POSITIONS` or
+        `UPSTREAM_ACTIONS`: a dependency failed or answered something
+        unreadable (such as a missing on-chain value; `details` names the
+        reserve and field).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Address:
+      type: string
+      pattern: '^0x[0-9a-fA-F]{40}$'
+      examples: ['0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913']
+
+    LowerAddress:
+      type: string
+      pattern: '^0x[0-9a-f]{40}$'
+
+    Atomic:
+      type: string
+      pattern: '^[0-9]+$'
+      description: uint256 as a decimal string.
+      examples: ['1000000']
+
+    MarketId:
+      type: string
+      pattern: '^[a-z0-9-]+:[a-z0-9]+$'
+      description: |
+        `<provider>:<chain>`. In a URL path, percent-encode the colon
+        (`aave-v3%3Abase`), as `encodeURIComponent` does; servers decode it.
+        Some gateways and routers treat a bare `:` in a path specially.
+      examples: ['aave-v3:base']
+
+    Chain:
+      type: string
+      pattern: '^[a-z0-9]+$'
+      description: |
+        Intents Connect chain slug. Every chain is keyed by its numeric
+        `chainId`; this slug is given wherever Intents Connect knows the
+        chain, never vaults.fyi's network names.
+      examples: [base, arb, pol, eth]
+
+    Intent:
+      type: string
+      enum: [aave_borrow, aave_repay, aave_withdraw]
+      description: |
+        What an execution is filed under (`metadata.intent`). A shared
+        constant: the client looks up in-flight executions by it after a
+        reload.
+
+    LendingMarket:
+      type: object
+      required: [id, provider, name, chain, chainId, chainLabel, actions]
+      properties:
+        id: { $ref: '#/components/schemas/MarketId' }
+        provider: { type: string, examples: [aave-v3] }
+        name: { type: string, examples: [Aave] }
+        chain: { $ref: '#/components/schemas/Chain' }
+        chainId: { type: integer, examples: [8453] }
+        chainLabel: { type: string, examples: [Base] }
+        actions:
+          type: object
+          description: |
+            The pin the backend holds for each action, for information only:
+            the client never sends these back (it sends its bundled pins).
+            Read before the user acts, comparing each with the client's
+            bundled pin (today's `adapter.repayRecipe` / `withdrawRecipe`
+            presence check):
+
+            - both set and equal: available;
+            - backend `null`, or client has none: unavailable, the loan shows
+              read-only instead of failing on click;
+            - both set but different: the action changed; the client shows
+              its "paused until Borrow is updated" state
+              (`ACTION_CHANGED_MESSAGE`).
+          required: [borrow, repay, withdraw]
+          properties:
+            borrow: { $ref: '#/components/schemas/OptionalActionPin' }
+            repay: { $ref: '#/components/schemas/OptionalActionPin' }
+            withdraw: { $ref: '#/components/schemas/OptionalActionPin' }
+
+    OptionalActionPin:
+      description: |
+        The pin the backend holds; `null` while the action is not published.
+        Informational: compared with the client's bundled pin, never sent
+        back.
+      oneOf:
+        - type: 'null'
+        - $ref: '#/components/schemas/ActionPin'
+
+    ReserveLabel:
+      type: string
+      description: |
+        The token as 1Click lists it, which the hosted actions put in recipe
+        ids and titles: `ETH` for a natively delivered WETH reserve, `USDT0`
+        for Arbitrum's USDT. The client builds each recipe (id, title,
+        destination) from it synchronously, and `actionMatchesRecipe` checks
+        the title against the action's. Not a display rule: the form and
+        positions show the reserve's `symbol`.
+      examples: [ETH, USDC, USDT0]
+
+    UnavailableReason:
+      type: string
+      enum: [cap-reached, coming-soon]
+      description: '`coming-soon` takes the place of `cap-reached` when both hold.'
+
+    CollateralReserve:
+      type: object
+      required: [asset, symbol, label, decimals, assetId, maxLtvBps, liquidationThresholdBps, priceBase]
+      properties:
+        asset: { $ref: '#/components/schemas/Address' }
+        symbol:
+          type: string
+          description: The reserve token's own symbol, as Aave holds it.
+          examples: [WETH]
+        label: { $ref: '#/components/schemas/ReserveLabel' }
+        decimals: { type: integer, minimum: 0 }
+        assetId:
+          type: string
+          description: 1Click asset id that delivers it.
+        maxLtvBps: { type: integer, minimum: 1, maximum: 10000, examples: [8000] }
+        liquidationThresholdBps: { type: integer, minimum: 1, maximum: 10000, examples: [8300] }
+        priceBase:
+          $ref: '#/components/schemas/Atomic'
+          description: Oracle price of one whole token, in `baseCurrencyUnit`; never 0.
+        nativeDelivery:
+          type: boolean
+          description: Wrapped-native reserve delivered as the gas token and supplied through Aave's gateway.
+        unavailable: { type: boolean }
+        unavailableReason: { $ref: '#/components/schemas/UnavailableReason' }
+
+    BorrowReserve:
+      type: object
+      required: [asset, symbol, label, decimals, assetId, variableBorrowApr, availableLiquidity, priceBase]
+      properties:
+        asset: { $ref: '#/components/schemas/Address' }
+        symbol: { type: string, examples: [USDC] }
+        label: { $ref: '#/components/schemas/ReserveLabel' }
+        decimals: { type: integer, minimum: 0 }
+        assetId: { type: string }
+        variableBorrowApr:
+          type: number
+          minimum: 0
+          description: '`variableBorrowRate / 1e27`, not compounded.'
+          examples: [0.0485]
+        availableLiquidity:
+          $ref: '#/components/schemas/Atomic'
+          description: 'min(virtual balance, borrowCap × 10^decimals − totalDebt), floored at 0.'
+        priceBase: { $ref: '#/components/schemas/Atomic' }
+        unavailable: { type: boolean }
+        unavailableReason: { $ref: '#/components/schemas/UnavailableReason' }
+
+    MarketSnapshot:
+      type: object
+      required: [market, blockNumber, baseCurrencyUnit, collateral, borrowable]
+      properties:
+        market: { $ref: '#/components/schemas/LendingMarket' }
+        blockNumber:
+          $ref: '#/components/schemas/Atomic'
+          description: Every value was read at this block.
+        baseCurrencyUnit:
+          $ref: '#/components/schemas/Atomic'
+          description: A `priceBase` of this is 1 in the base currency (USD).
+          examples: ['100000000']
+        collateral:
+          type: array
+          items: { $ref: '#/components/schemas/CollateralReserve' }
+        borrowable:
+          type: array
+          items: { $ref: '#/components/schemas/BorrowReserve' }
+
+    MarketUserPosition:
+      type: object
+      required: [blockNumber, account, reserves]
+      properties:
+        blockNumber: { $ref: '#/components/schemas/Atomic' }
+        account:
+          type: object
+          description: '`Pool.getUserAccountData`, at `blockNumber`. Base amounts are in the oracle''s `baseCurrencyUnit` (USD, 8 decimals on these markets).'
+          required: [baseCurrencyUnit, totalCollateralBase, totalDebtBase, availableBorrowsBase, liquidationThresholdBps, maxLtvBps, healthFactorWad]
+          properties:
+            baseCurrencyUnit: { $ref: '#/components/schemas/Atomic' }
+            totalCollateralBase: { $ref: '#/components/schemas/Atomic' }
+            totalDebtBase:
+              $ref: '#/components/schemas/Atomic'
+              description: |
+                Display only. In the oracle's base currency, so a dust debt
+                in an 18-decimal token may show as `0` here while debt
+                remains; "no debt" is decided from the reserves'
+                `variableDebt`.
+            availableBorrowsBase: { $ref: '#/components/schemas/Atomic' }
+            liquidationThresholdBps:
+              type: integer
+              description: '`currentLiquidationThreshold`, weighted over the collateral.'
+            maxLtvBps:
+              type: integer
+              description: Max LTV (`ltv`), weighted over the collateral.
+            healthFactorWad:
+              $ref: '#/components/schemas/Atomic'
+              description: |
+                1e18 = 1.0; uint256 max with no debt. The same figure as a
+                position's `health`, which is a plain fraction.
+        reserves:
+          type: array
+          description: Same order as the requested assets.
+          items:
+            type: object
+            required: [asset, supplied, variableDebt]
+            properties:
+              asset: { $ref: '#/components/schemas/Address' }
+              supplied:
+                $ref: '#/components/schemas/Atomic'
+                description: aToken balance, interest included.
+              variableDebt:
+                $ref: '#/components/schemas/Atomic'
+                description: Variable debt, interest included.
+
+    PositionsResponse:
+      type: object
+      required: [positions, partial, failures]
+      properties:
+        positions:
+          type: array
+          items: { $ref: '#/components/schemas/LoanPosition' }
+        partial:
+          type: boolean
+          description: A loan read failed, so `positions` may be incomplete.
+        failures:
+          type: array
+          description: |
+            Every read that failed. A failed `loans` read sets `partial`; a
+            failed `risk` read only leaves that market's loans' risk figures
+            `null`.
+          items: { $ref: '#/components/schemas/ReadFailure' }
+
+    ReadFailure:
+      type: object
+      required: [read, code, message]
+      properties:
+        read:
+          type: string
+          enum: [loans, risk]
+          description: '`loans`: an owner''s or a market''s loans; `risk`: a market''s thresholds and rates.'
+        owner: { $ref: '#/components/schemas/LowerAddress' }
+        chainId: { type: integer }
+        marketId: { type: string }
+        code: { $ref: '#/components/schemas/ErrorCode' }
+        message: { type: string }
+
+    PositionAsset:
+      type: object
+      required: [id, address, symbol, amount, decimals, atomic, usd]
+      properties:
+        id:
+          type: string
+          description: |
+            The underlying balance's id; totals count each id once, since one
+            balance can be listed in several markets. vaults.fyi's
+            `positionId` for `source: vaults.fyi`; for `source: onchain`,
+            `<chainId>:<marketId>:<owner>:<address>`, all lowercase.
+        address: { $ref: '#/components/schemas/LowerAddress' }
+        symbol:
+          type: string
+          description: |
+            The token's own symbol, as the protocol holds it (`WETH`), the
+            same as the snapshot reserve's `symbol`.
+        amount:
+          type: number
+          description: Whole tokens, for display only.
+        decimals: { type: integer, minimum: 0 }
+        atomic: { $ref: '#/components/schemas/Atomic' }
+        usd: { type: ['number', 'null'] }
+
+    LoanPosition:
+      type: object
+      description: One loan, every reserve one owner has in one market on one chain.
+      required:
+        - id
+        - provider
+        - providerName
+        - chainId
+        - chain
+        - chainLabel
+        - marketId
+        - lendingMarketId
+        - marketName
+        - owner
+        - manageable
+        - collateral
+        - debt
+        - collateralUsd
+        - debtUsd
+        - ltv
+        - liquidationThreshold
+        - health
+        - liquidationPrice
+        - borrowApr
+        - interestPerYearUsd
+        - status
+        - source
+        - asOf
+        - fetchedAt
+      properties:
+        id:
+          type: string
+          description: '`<chainId>:<marketId>:<owner>`, all lowercase; the same from every read.'
+          examples: ['8453:0xa238dd80c259a72e81d7e4664a9801593f98d1c5:0x1111111111111111111111111111111111111111']
+        provider: { type: string, examples: [aave-v3] }
+        providerName: { type: string, examples: [Aave] }
+        chainId:
+          type: integer
+          description: The chain's key; every loan has one.
+          examples: [8453]
+        chain:
+          description: |
+            The Intents Connect slug, or `null` for a chain Intents Connect
+            does not know (a wallet's loan on a network vaults.fyi covers but
+            Intents Connect does not). Always set for Borrow's markets.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Chain'
+        chainLabel: { type: string, examples: [Base] }
+        marketId:
+          type: string
+          description: |
+            The protocol's market id (Aave V3: the Pool address), checksummed.
+            Compare case-insensitively.
+        lendingMarketId:
+          description: |
+            The `LendingMarket.id` this loan is in, when it is one of Borrow's
+            markets; `null` for any other market. Links a loan to its market
+            snapshot without translating chain names.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/MarketId'
+        marketName: { type: string, examples: [Aave V3 Base] }
+        owner: { $ref: '#/components/schemas/LowerAddress' }
+        manageable:
+          type: boolean
+          description: '`lendingMarketId` is set and `owner` is the requested intermediary.'
+        collateral:
+          type: array
+          description: Largest first.
+          items: { $ref: '#/components/schemas/PositionAsset' }
+        debt:
+          type: array
+          description: Largest first.
+          items: { $ref: '#/components/schemas/PositionAsset' }
+        collateralUsd: { type: number }
+        debtUsd: { type: number }
+        ltv:
+          type: ['number', 'null']
+          description: Debt over collateral; `0` with no debt, `null` only when the source gives none.
+        liquidationThreshold:
+          type: ['number', 'null']
+          description: |
+            The collateral's liquidation thresholds averaged by dollar value
+            (as Aave computes it), as a fraction; `null` when any is unknown.
+            The client's `liquidationLtv`.
+        health:
+          type: ['number', 'null']
+          description: Health factor; `null` with no debt.
+        liquidationPrice:
+          description: |
+            The collateral price at which the loan is liquidated,
+            `debtUsd / (amount × liquidationThreshold)`. Only for one
+            collateral reserve with debt and a known `liquidationThreshold`;
+            `null` otherwise. `symbol` is the collateral's `symbol`.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [symbol, usd]
+              properties:
+                symbol: { type: string }
+                usd: { type: number }
+        borrowApr:
+          type: ['number', 'null']
+          description: Debt-weighted, not compounded.
+        interestPerYearUsd:
+          type: ['number', 'null']
+          description: '`debtUsd × borrowApr`.'
+        status:
+          type: string
+          enum: [active, at-risk, repaid]
+          description: |
+            `repaid`: no debt, collateral left. `at-risk`: health below 1.15
+            (the client's `AT_RISK_HEALTH`; Aave liquidates at 1). Else
+            `active`, including when health is unknown.
+        source:
+          type: string
+          enum: [onchain, vaults.fyi]
+          description: Where the loan was read; vaults.fyi indexes with a lag.
+        asOf:
+          description: |
+            When the source's figures are from: for `onchain`, the block's
+            time. `null` when the source does not say (vaults.fyi may not);
+            never the fetch time, which would overstate freshness.
+          oneOf:
+            - type: 'null'
+            - type: string
+              format: date-time
+        fetchedAt:
+          type: string
+          format: date-time
+          description: When the backend read the source (before any caching).
+        blockNumber:
+          $ref: '#/components/schemas/Atomic'
+          description: For `onchain` only, the block every figure was read at.
+
+    CollateralRef:
+      type: object
+      required: [asset]
+      additionalProperties: false
+      properties:
+        asset: { $ref: '#/components/schemas/Address' }
+        nativeDelivery:
+          type: boolean
+          default: false
+          description: The wrapped-native reserve, delivered as the gas token.
+
+    BorrowRef:
+      type: object
+      description: A borrowed (debt) reserve; borrowed tokens are never native.
+      required: [asset]
+      additionalProperties: false
+      properties:
+        asset: { $ref: '#/components/schemas/Address' }
+
+    BorrowSelector:
+      type: object
+      required: [kind, marketId, collateral, borrow, flow]
+      additionalProperties: false
+      properties:
+        kind: { type: string, const: borrow }
+        marketId: { $ref: '#/components/schemas/MarketId' }
+        collateral: { $ref: '#/components/schemas/CollateralRef' }
+        borrow: { $ref: '#/components/schemas/BorrowRef' }
+        flow:
+          type: string
+          enum: [bridge-in, steps-only]
+          description: '`steps-only` spends collateral already at the intermediary (a borrow whose borrow step failed).'
+
+    RepaySelector:
+      type: object
+      required: [kind, marketId, borrow, flow]
+      additionalProperties: false
+      properties:
+        kind: { type: string, const: repay }
+        marketId: { $ref: '#/components/schemas/MarketId' }
+        borrow: { $ref: '#/components/schemas/BorrowRef' }
+        flow: { type: string, enum: [bridge-in, steps-only] }
+
+    WithdrawSelector:
+      type: object
+      required: [kind, marketId, collateral]
+      additionalProperties: false
+      properties:
+        kind: { type: string, const: withdraw }
+        marketId: { $ref: '#/components/schemas/MarketId' }
+        collateral: { $ref: '#/components/schemas/CollateralRef' }
+
+    ActionPin:
+      type: object
+      description: |
+        A hosted action as it is pinned; resolved only with this hash. In a
+        resolve request, the pin bundled in the client's release.
+      required: [id, version, sha256Hash]
+      additionalProperties: false
+      properties:
+        id: { type: string, examples: [aave-v3-borrow] }
+        version: { type: integer, minimum: 1, examples: [2] }
+        sha256Hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+
+    BridgeInContext:
+      type: object
+      description: The runner's step context on bridge-in; the amount is always the placeholder.
+      required: [intermediary, userAddress, amount]
+      additionalProperties: false
+      properties:
+        intermediary: { $ref: '#/components/schemas/Address' }
+        userAddress:
+          type: string
+          description: The connected wallet, which may be a non-EVM address.
+        amount: { type: string, const: '{MIN_AMOUNT_OUT}' }
+
+    LiteralContext:
+      type: object
+      description: The runner's step context on steps-only and out-operation; the amount is a literal.
+      required: [intermediary, userAddress, amount]
+      additionalProperties: false
+      properties:
+        intermediary: { $ref: '#/components/schemas/Address' }
+        userAddress:
+          type: string
+          description: The connected wallet, which may be a non-EVM address.
+        amount: { $ref: '#/components/schemas/Atomic' }
+
+    BorrowBridgeInParams:
+      type: object
+      required: [borrowAmount, originAsset, originAmount]
+      additionalProperties: false
+      properties:
+        borrowAmount:
+          $ref: '#/components/schemas/Atomic'
+          description: Borrowed, in borrow-token atomic units.
+        recipient:
+          type: string
+          description: Where the borrowed tokens go; `ctx.userAddress` when unset.
+        originAsset:
+          type: string
+          description: The bridged asset, as in the plan's quote.
+        originAmount:
+          $ref: '#/components/schemas/Atomic'
+          description: The bridged amount, in the origin token's atomic units.
+
+    BorrowStepsOnlyParams:
+      type: object
+      required: [borrowAmount]
+      additionalProperties: false
+      properties:
+        borrowAmount: { $ref: '#/components/schemas/Atomic' }
+        recipient:
+          type: string
+          description: Where the borrowed tokens go; `ctx.userAddress` when unset.
+
+    RepayBridgeInParams:
+      type: object
+      required: [originAsset, amount]
+      additionalProperties: false
+      properties:
+        originAsset:
+          type: string
+          description: The asset the user pays with, as in the plan's quote.
+        amount:
+          $ref: '#/components/schemas/Atomic'
+          description: The debt amount asked of 1Click (`EXACT_OUTPUT`).
+
+    RepayStepsOnlyParams:
+      type: object
+      description: Steps-only repays spend what waits at the intermediary (`ctx.amount`).
+      additionalProperties: false
+      properties: {}
+
+    WithdrawParams:
+      type: object
+      required: [recipient, destinationAsset]
+      additionalProperties: false
+      properties:
+        recipient:
+          type: string
+          description: Where 1Click pays the collateral out.
+        destinationAsset:
+          type: string
+          description: The asset it is paid out as.
+
+    ResolveRequest:
+      description: |
+        One variant per kind and flow, so each flow's guards are part of the
+        schema: bridge-in takes the `{MIN_AMOUNT_OUT}` placeholder and the
+        origin fields; steps-only and withdraw take a literal amount.
+      oneOf:
+        - title: Borrow, bridge-in
+          type: object
+          required: [action, selector, ctx, params]
+          additionalProperties: false
+          properties:
+            action: { $ref: '#/components/schemas/ActionPin' }
+            selector:
+              allOf:
+                - $ref: '#/components/schemas/BorrowSelector'
+                - properties: { flow: { const: bridge-in } }
+            ctx: { $ref: '#/components/schemas/BridgeInContext' }
+            params: { $ref: '#/components/schemas/BorrowBridgeInParams' }
+        - title: Borrow, steps-only
+          type: object
+          required: [action, selector, ctx, params]
+          additionalProperties: false
+          properties:
+            action: { $ref: '#/components/schemas/ActionPin' }
+            selector:
+              allOf:
+                - $ref: '#/components/schemas/BorrowSelector'
+                - properties: { flow: { const: steps-only } }
+            ctx: { $ref: '#/components/schemas/LiteralContext' }
+            params: { $ref: '#/components/schemas/BorrowStepsOnlyParams' }
+        - title: Repay, bridge-in
+          type: object
+          required: [action, selector, ctx, params]
+          additionalProperties: false
+          properties:
+            action: { $ref: '#/components/schemas/ActionPin' }
+            selector:
+              allOf:
+                - $ref: '#/components/schemas/RepaySelector'
+                - properties: { flow: { const: bridge-in } }
+            ctx: { $ref: '#/components/schemas/BridgeInContext' }
+            params: { $ref: '#/components/schemas/RepayBridgeInParams' }
+        - title: Repay, steps-only
+          type: object
+          required: [action, selector, ctx, params]
+          additionalProperties: false
+          properties:
+            action: { $ref: '#/components/schemas/ActionPin' }
+            selector:
+              allOf:
+                - $ref: '#/components/schemas/RepaySelector'
+                - properties: { flow: { const: steps-only } }
+            ctx: { $ref: '#/components/schemas/LiteralContext' }
+            params: { $ref: '#/components/schemas/RepayStepsOnlyParams' }
+        - title: Withdraw
+          type: object
+          required: [action, selector, ctx, params]
+          additionalProperties: false
+          properties:
+            action: { $ref: '#/components/schemas/ActionPin' }
+            selector: { $ref: '#/components/schemas/WithdrawSelector' }
+            ctx: { $ref: '#/components/schemas/LiteralContext' }
+            params: { $ref: '#/components/schemas/WithdrawParams' }
+
+    StepParameter:
+      oneOf:
+        - type: string
+        - type: array
+          items: { $ref: '#/components/schemas/StepParameter' }
+
+    Step:
+      type: object
+      required: [to, functionSignature, parameters, value]
+      additionalProperties: false
+      properties:
+        to:
+          type: string
+          description: Contract address or `{DEPOSIT_ADDRESS}`.
+        functionSignature:
+          type: string
+          maxLength: 1024
+          description: Empty string means a bare value transfer.
+        parameters:
+          type: array
+          items: { $ref: '#/components/schemas/StepParameter' }
+        value:
+          type: string
+          description: Atomic amount or a placeholder such as `{MIN_AMOUNT_OUT}`.
+        metadata: { type: object }
+
+    ActionResolution:
+      type: object
+      description: |
+        The action service's answer (`POST /api/v1/actions/{id}/resolve`;
+        the SDK's `ActionResolution`), passed through unchanged so the
+        client's `actionMatchesRecipe` can check it.
+      required: [actionId, version, executionChain, actionSha256Hash, execution]
+      properties:
+        actionId: { type: string, examples: [aave-v3-borrow] }
+        version: { type: integer }
+        executionChain:
+          type: string
+          description: Derived by the action service from the execution's asset.
+        actionSha256Hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        execution: { $ref: '#/components/schemas/ResolvedExecution' }
+
+    ResolvedExecution:
+      type: object
+      description: |
+        The execution creation body the action resolves to. Backend
+        placeholders such as `{INTERMEDIARY}` and `{MIN_AMOUNT_OUT}` are left
+        in. The runner takes only `steps`; the rest is what
+        `actionMatchesRecipe` checks against the client's recipe.
+      required: [version, type, steps]
+      properties:
+        version: { type: string, const: '1.0' }
+        type: { type: string, const: evm }
+        quote:
+          type: object
+          description: The 1Click quote request (bridge-in and out-operation).
+        destinationAsset:
+          type: string
+          description: Steps-only only, the asset the fee is charged in.
+        outOperation: { type: boolean }
+        dry: { type: boolean }
+        metadata:
+          type: object
+          required: [title, intent]
+          properties:
+            title: { type: string }
+            intent: { $ref: '#/components/schemas/Intent' }
+            url: { type: string }
+        steps:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Step' }
+
+    ErrorCode:
+      type: string
+      enum:
+        - INVALID_REQUEST
+        - UNKNOWN_MARKET
+        - UNSUPPORTED_RESERVE
+        - ACTION_NOT_PUBLISHED
+        - ACTION_CHANGED
+        - UPSTREAM_RPC
+        - UPSTREAM_ONECLICK
+        - UPSTREAM_POSITIONS
+        - UPSTREAM_ACTIONS
+        - ACTION_REJECTED
+        - RATE_LIMITED
+        - INTERNAL
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { $ref: '#/components/schemas/ErrorCode' }
+            message:
+              type: string
+              description: |
+                Human-readable. For `ACTION_REJECTED`, the action service's
+                reason verbatim, which the app shows to the user.
+            details:
+              type: object
+              description: 'Such as `{ "reserve": "WETH", "field": "ltv" }` for a missing on-chain value.'

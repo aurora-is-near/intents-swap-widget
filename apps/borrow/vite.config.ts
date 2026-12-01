@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, loadEnv } from 'vite';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
 
+import { docsPage } from './vite-plugins/docsPage';
 import { themeInitScript } from './vite-plugins/themeInitScript';
 import { vaultsFyiProxy } from './vite-plugins/vaultsFyiProxy';
 import { THEME_STORAGE_KEY } from './src/constants';
@@ -45,6 +46,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       themeInitScript(THEME_STORAGE_KEY),
       vaultsFyiProxy(env),
+      docsPage(),
       react(),
       tailwindcss(),
       // The swap widget touches Node's crypto, Buffer and process (its
