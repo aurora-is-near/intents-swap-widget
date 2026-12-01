@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Borrow lending API</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <!--
+      The Scalar API reference for ./openapi.yaml (the proposed lending
+      backend). A static page: Vite copies public/ as is, so it is not part of
+      the app bundle. The Scalar version is pinned; bump it here.
+    -->
+    <div id="app"></div>
+    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.86.0"></script>
+    <script>
+      Scalar.createApiReference('#app', {
+        url: '/docs/openapi.yaml',
+        // No localhost toolbar: its Share and Deploy upload the spec to Scalar.
+        showDeveloperTools: 'never',
+      });
+    </script>
+  </body>
+</html>

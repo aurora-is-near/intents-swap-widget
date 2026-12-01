@@ -13,11 +13,17 @@
       "destination": "/api/vaults-fyi?path=:path*"
     },
     { "source": "/positions", "destination": "/positions.html" },
-    { "source": "/swap", "destination": "/swap.html" }
+    { "source": "/swap", "destination": "/swap.html" },
+    { "source": "/docs", "destination": "/docs/index.html" },
+    { "source": "/docs/", "destination": "/docs/index.html" }
   ],
   "headers": [
     {
       "source": "/storybook/(.*)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/docs/:path*",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     }
   ]
