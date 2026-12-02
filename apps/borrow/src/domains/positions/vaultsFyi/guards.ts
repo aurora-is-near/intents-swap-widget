@@ -52,7 +52,6 @@ export type VaultsFyiPosition = {
   protocol: VaultsFyiProtocol;
   userAddress: string;
   assets: VaultsFyiPositionAsset[];
-  ltv: number | null;
   healthFactor: number | null;
 };
 
@@ -209,7 +208,6 @@ export const toPosition = (value: unknown): VaultsFyiPosition => {
     protocol: toProtocol(position.protocol),
     userAddress: stringAt(position.userAddress, 'user address').toLowerCase(),
     assets: arrayAt(position.assets, 'position assets').map(toPositionAsset),
-    ltv: optionalNumberAt(position.ltv, 'position LTV'),
     healthFactor: optionalNumberAt(position.healthFactor, 'health factor'),
   };
 };

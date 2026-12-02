@@ -1,17 +1,20 @@
 import { Banner, Button, Card, Skeleton } from '@aurora-is-near/ui-kit';
+import { useState } from 'react';
 
 import { selectPosition } from '../../model/selection';
 import { PositionCard } from '../PositionCard/PositionCard';
 import { PositionsEmptyState } from '../PositionsEmptyState/PositionsEmptyState';
 import { PositionsMessageCard } from '../PositionsMessageCard/PositionsMessageCard';
 import { PositionsSummary } from '../PositionsSummary/PositionsSummary';
+import type { PositionManagement } from '../../hooks/usePositionManagement';
 import type { Positions } from '../../hooks/usePositions';
 
 /**
- * Where Repay and Add collateral will go (Web-Position.dc.html line 436:
- * flex 1 1 400px, max-width 520), empty until those features ship and as
- * tall as the loan's card. Hidden once the row is too narrow for both
- * columns (480 + 24 + 400px), where it would wrap into an empty strip.
+ * Where Repay and Add collateral go (Web-Position.dc.html line 436: flex 1
+ * 1 400px, max-width 520) while they can't be shown: the loan's market is
+ * still being read, or repay isn't available for it here. As tall as the
+ * loan's card; hidden once the row is too narrow for both columns (480 + 24
+ * + 400px), where it would wrap into an empty strip.
  */
 function RepayPlaceholder() {
   return (
@@ -88,6 +91,8 @@ type PositionsViewProps = Pick<
   /** The `position` search param; the default loan when unset. */
   selectedId?: string;
   onSelect: (id: string) => void;
+  /** Repay and Withdraw; read-only without it. */
+  manage?: PositionManagement;
 };
 
 function PositionsContent({
@@ -97,8 +102,37 @@ function PositionsContent({
   refetch,
   selectedId,
   onSelect,
+  manage,
 }: PositionsViewProps) {
-  const selected = selectPosition(positions, selectedId);
+  // Bumped by "Repay part": the panel shows Repay and focuses its slider.
+  const [repayRequest, setRepayRequest] = useState(0);
+  // Bumped by the banner's "Add collateral": the panel shows that tab.
+  const [addRequest, setAddRequest] = useState(0);
+  const named = positions.find(({ id }) => id === selectedId);
+  // The loan picked was just withdrawn here: its card says so.
+  const withdrawn = named ? undefined : manage?.withdrawnCard(selectedId);
+  const selected = withdrawn
+    ? undefined
+    : selectPosition(positions, selectedId);
+
+  const summary =
+    positions.length > 1 || (withdrawn && positions.length > 0) ? (
+      <PositionsSummary
+        className="mb-4.5"
+        positions={positions}
+        selectedId={selected?.id ?? ''}
+        onSelect={onSelect}
+      />
+    ) : null;
+
+  if (withdrawn) {
+    return (
+      <div>
+        {summary}
+        {withdrawn}
+      </div>
+    );
+  }
 
   if (!selected) {
     if (status === 'pending') {
@@ -124,6 +158,12 @@ function PositionsContent({
     return <PositionsEmptyState />;
   }
 
+  // Repaid in a market Borrow manages: "Loan repaid" alone, as the artboard
+  // (Web-Repaid.dc.html) draws it in place of the loan's card.
+  const repaidCard = selected.manageable
+    ? manage?.repaidCard(selected)
+    : undefined;
+
   return (
     <div className="flex flex-col gap-6">
       {partial ? (
@@ -139,18 +179,33 @@ function PositionsContent({
         </Banner>
       ) : null}
       <div>
-        {positions.length > 1 ? (
-          <PositionsSummary
-            className="mb-4.5"
-            positions={positions}
-            selectedId={selected.id}
-            onSelect={onSelect}
-          />
-        ) : null}
+        {summary}
         <div className="@container flex flex-wrap items-start gap-6">
-          <PositionCard key={selected.id} position={selected} />
-          {/* A read-only loan will never get Borrow's actions. */}
-          {selected.manageable ? <RepayPlaceholder /> : null}
+          {repaidCard ?? (
+            <>
+              <PositionCard
+                key={selected.id}
+                position={selected}
+                onAddCollateral={
+                  manage?.canAddCollateral(selected)
+                    ? () => setAddRequest((count) => count + 1)
+                    : undefined
+                }
+                onRepayPart={
+                  manage?.canRepay(selected)
+                    ? () => setRepayRequest((count) => count + 1)
+                    : undefined
+                }
+              />
+              {/* A read-only loan will never get Borrow's actions. */}
+              {selected.manageable
+                ? (manage?.panel(selected, {
+                    repay: repayRequest,
+                    add: addRequest,
+                  }) ?? <RepayPlaceholder />)
+                : null}
+            </>
+          )}
         </div>
       </div>
     </div>

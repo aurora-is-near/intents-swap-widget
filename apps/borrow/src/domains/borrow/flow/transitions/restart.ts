@@ -24,8 +24,9 @@ export const leave = (state: BorrowState): Transition => ({
 /**
  * Quotes the run's input afresh, after checking the wallet's lock: an
  * earlier borrow on its way is shown instead. `run` runs it at once once
- * quoted. Without an input (a borrow restored or found running), the run is
- * left and the form starts a new one.
+ * quoted; `confirm` takes an earlier confirmation back, so a retry of a quote
+ * that fails confirms too. Without an input (a borrow restored or found
+ * running), the run is left and the form starts a new one.
  */
 export const previewAnd = (
   state: BorrowState,
@@ -42,7 +43,7 @@ export const previewAnd = (
   return {
     state: {
       kind: 'checking',
-      run: resetRun(run, attempt),
+      run: { ...resetRun(run, attempt), confirmed: then === 'run' },
       then: { kind: 'quote', runAfter: then === 'run' },
     },
     effects: [CLEAR_DELAY, { type: 'listOpen', attempt }],

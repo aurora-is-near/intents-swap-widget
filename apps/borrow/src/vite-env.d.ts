@@ -17,6 +17,12 @@ interface ImportMetaEnv {
   readonly VITE_INTENTS_API_KEY?: string;
   /** Dev only: an address whose positions My positions shows instead. */
   readonly VITE_DEBUG_POSITIONS_OWNER?: string;
+  /** Dev only: the `aave-v3-repay` pin to use, as `id@version#sha256`. */
+  readonly VITE_AAVE_REPAY_ACTION?: string;
+  /** Dev only: the `aave-v3-withdraw` pin to use, as `id@version#sha256`. */
+  readonly VITE_AAVE_WITHDRAW_ACTION?: string;
+  /** Dev only: the `aave-v3-supply` pin to use, as `id@version#sha256`. */
+  readonly VITE_AAVE_SUPPLY_ACTION?: string;
 }
 
 interface ImportMeta {

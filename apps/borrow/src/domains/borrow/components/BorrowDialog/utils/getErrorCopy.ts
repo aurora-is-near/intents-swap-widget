@@ -70,12 +70,13 @@ const ERROR_COPY: Record<BorrowErrorKind, ErrorCopy> = {
     tone: 'error',
     step: 0,
   },
-  // No artboard: another borrow from this wallet is on its way (its deposit
-  // left the wallet, or may have), so a new one can't start yet.
+  // No artboard: another request from this wallet (a borrow, a repayment or
+  // a withdrawal) is on its way (its deposit left the wallet, or may have),
+  // so a new one can't start yet.
   busy: {
-    title: () => 'A borrow is already in progress',
+    title: () => 'A request is already in progress',
     text: () =>
-      'A previous borrow from this wallet is still on its way. Wait for it to finish before starting a new one; nothing was sent for this one.',
+      'A previous borrow, repayment, withdrawal or collateral top-up from this wallet is still on its way. Wait for it to finish before starting a new one; nothing was sent for this one.',
     button: 'Close',
     tone: 'error',
     step: 0,

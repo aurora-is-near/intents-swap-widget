@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useMarketAdapters } from '@/domains/markets/providers/MarketAdaptersProvider';
 import { BorrowDialog } from '@/domains/borrow/components/BorrowDialog/BorrowDialog';
@@ -15,6 +15,7 @@ import {
   useRestoreBorrow,
 } from '@/domains/borrow/hooks/useRestoreBorrow';
 import { useRefreshPositionsOnDone } from '@/domains/positions/hooks/useRefreshPositions';
+import { clearSettled } from '@/domains/positions/stores/settledOperations';
 import { useWallet } from '@/domains/wallet/hooks/useWallet';
 import type {
   BorrowDialogLoan,
@@ -146,6 +147,16 @@ export function NewLoanPage() {
   // A borrow done, here or restored after a reload: My positions reads the
   // new loan (and the tab badge counts it) without waiting for its interval.
   useRefreshPositionsOnDone(state);
+
+  // The new loan may share its id (network, market, intermediary) with one
+  // repaid or withdrawn here; those marks would hide or rewrite it.
+  const doneExecutionId = state.kind === 'done' ? state.executionId : undefined;
+
+  useEffect(() => {
+    if (doneExecutionId) {
+      clearSettled();
+    }
+  }, [doneExecutionId]);
 
   useRestoreBorrow({
     address,

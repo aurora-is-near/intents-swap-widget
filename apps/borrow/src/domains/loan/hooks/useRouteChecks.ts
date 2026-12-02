@@ -2,6 +2,7 @@ import { skipToken, useQueries } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
 import { debugLog } from '@/utils/debug';
+import { useDebounced } from '@/utils/useDebounced';
 import type { FundingAsset } from '@/domains/wallet/types';
 
 import { isNoRoute, routeQuoteRequest } from '../model/routes';
@@ -57,19 +58,6 @@ const checkRoute = async (
 
     return 'ok';
   }
-};
-
-/** `value`, once it has stayed the same for `delayMs`. */
-const useDebounced = <T>(value: T, delayMs: number): T => {
-  const [settled, setSettled] = useState(value);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), delayMs);
-
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-
-  return settled;
 };
 
 /**

@@ -82,7 +82,7 @@ const CASES: [
   ['rejected', 'Signature rejected', 'Try again', 'retry'],
   ['depositRejected', 'Deposit not sent', 'Send deposit', 'retry'],
   ['cancelDeclined', 'Request still open', 'Confirm cancellation', 'retry'],
-  ['busy', 'A borrow is already in progress', 'Close', 'close'],
+  ['busy', 'A request is already in progress', 'Close', 'close'],
   ['noGas', 'Not enough for the network fee', 'Try again', 'retry'],
   ['quoteMoved', 'Quote changed', 'Refresh quote', 'refresh'],
   ['priceMoved', 'Collateral price moved', 'Refresh quote', 'refresh'],

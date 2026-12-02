@@ -13,6 +13,12 @@ const NETWORK_OF_CHAIN: Record<string, string> = {
   pol: 'polygon',
 };
 
+/** Borrow's chain slug for a vaults.fyi network, such as `arb` for `arbitrum`. */
+export const chainOfNetwork = (network: string): string | undefined =>
+  Object.keys(NETWORK_OF_CHAIN).find(
+    (chain) => NETWORK_OF_CHAIN[chain] === network,
+  );
+
 /** Network labels as the market list shows them; others are capitalised. */
 const CHAIN_LABELS: Record<string, string> = {
   mainnet: 'Ethereum',

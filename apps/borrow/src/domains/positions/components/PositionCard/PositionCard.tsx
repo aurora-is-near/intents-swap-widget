@@ -119,12 +119,21 @@ function MarketPill({ position }: { position: LoanPosition }) {
 
 /**
  * "Close to liquidation" (lines 408–414): the kit's tinted danger banner,
- * announced at once (`role="alert"`), 16px under the header. Add collateral
- * (`.seg.sel`) and Repay part (`.seg`) are drawn disabled (`.seg:disabled`,
- * opacity .45) until those features ship (decided), and left out for a
- * read-only loan.
+ * announced at once (`role="alert"`), 16px under the header. Repay part
+ * (`.seg`) moves to the Repay tab when the loan can be repaid here; Add
+ * collateral (`.seg.sel`) moves to the Add collateral tab when the market
+ * can supply here, and is drawn disabled (`.seg:disabled`, opacity .45)
+ * otherwise. Both are left out for a read-only loan.
  */
-function RiskBanner({ position }: { position: LoanPosition }) {
+function RiskBanner({
+  position,
+  onRepayPart,
+  onAddCollateral,
+}: {
+  position: LoanPosition;
+  onRepayPart?: () => void;
+  onAddCollateral?: () => void;
+}) {
   return (
     <Banner className="mt-4" title="Close to liquidation" tinted tone="danger">
       {riskText(position)}
@@ -132,11 +141,16 @@ function RiskBanner({ position }: { position: LoanPosition }) {
         <div className="mt-3 flex flex-wrap gap-2">
           <Button
             className="border-ink bg-ink text-sf disabled:opacity-45"
-            disabled
-            variant="secondary">
+            disabled={!onAddCollateral}
+            variant="secondary"
+            onClick={onAddCollateral}>
             Add collateral
           </Button>
-          <Button className="disabled:opacity-45" disabled variant="secondary">
+          <Button
+            className="disabled:opacity-45"
+            disabled={!onRepayPart}
+            variant="secondary"
+            onClick={onRepayPart}>
             Repay part
           </Button>
         </div>
@@ -147,6 +161,10 @@ function RiskBanner({ position }: { position: LoanPosition }) {
 
 type PositionCardProps = {
   position: LoanPosition;
+  /** "Repay part" on the risk banner; disabled when not given. */
+  onRepayPart?: () => void;
+  /** "Add collateral" on the risk banner; disabled when not given. */
+  onAddCollateral?: () => void;
 };
 
 /**
@@ -155,11 +173,14 @@ type PositionCardProps = {
  * with no debt. A loan Borrow cannot manage (`manageable: false`) has the
  * provider's name in the pill and no action buttons.
  *
- * Left out until their data or features exist: "Borrow fee paid" (line 432,
- * no source) and the Repay / Add collateral panel beside the card (lines
- * 436–485).
+ * Left out until its data exists: "Borrow fee paid" (line 432, no source).
+ * The Repay / Add collateral panel beside it (lines 436–485) is the page's.
  */
-export function PositionCard({ position }: PositionCardProps) {
+export function PositionCard({
+  position,
+  onRepayPart,
+  onAddCollateral,
+}: PositionCardProps) {
   const ltvLabelId = useId();
   const { health, ltv, liquidationLtv } = position;
 
@@ -177,7 +198,11 @@ export function PositionCard({ position }: PositionCardProps) {
         <MarketPill position={position} />
       </div>
       {position.status === 'at-risk' ? (
-        <RiskBanner position={position} />
+        <RiskBanner
+          position={position}
+          onAddCollateral={onAddCollateral}
+          onRepayPart={onRepayPart}
+        />
       ) : null}
       <dl className="m-0 mt-4 grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
         <ReservesTile

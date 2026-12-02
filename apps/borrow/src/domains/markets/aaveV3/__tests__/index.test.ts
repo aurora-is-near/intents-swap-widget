@@ -54,6 +54,7 @@ const read: AaveReserves = {
       priceBase: 100_000_000n,
     },
   ],
+  closed: { collateral: [], borrowable: [] },
 };
 
 const client: AaveReadClient = {
@@ -155,6 +156,29 @@ describe('createAaveV3Adapter', () => {
         },
       ],
       borrowable: [{ ...read.borrowable[0], assetId: usdcToken.assetId }],
+      closed: { collateral: [], borrowable: [] },
+    });
+  });
+
+  it('keeps the closed reserves its actions cover, to repay and withdraw', async () => {
+    const market = await marketOn('base');
+    const { adapter } = setup();
+
+    readAaveReserves.mockResolvedValueOnce({
+      ...read,
+      collateral: [],
+      borrowable: [],
+      closed: { collateral: read.collateral, borrowable: read.borrowable },
+    });
+
+    await expect(adapter.getMarketSnapshot(market)).resolves.toMatchObject({
+      collateral: [],
+      borrowable: [],
+      closed: {
+        // The withdraw action does not cover USDC as collateral.
+        collateral: [],
+        borrowable: [{ asset: USDC, assetId: usdcToken.assetId }],
+      },
     });
   });
 

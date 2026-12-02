@@ -43,7 +43,7 @@ const symbolIn = <TSymbol extends string>(
 type ReserveToken = { asset: string; nativeDelivery?: boolean };
 
 /** The action's `collateral` symbol for `reserve` on `market`, if any. */
-const collateralSymbolOf = (
+export const collateralSymbolOf = (
   market: AaveMarket,
   reserve: ReserveToken,
 ): AaveCollateralAsset | undefined =>
@@ -55,7 +55,7 @@ const collateralSymbolOf = (
   );
 
 /** The action's `borrowAsset` symbol for `reserve` on `market`, if any. */
-const borrowSymbolOf = (
+export const borrowSymbolOf = (
   market: AaveMarket,
   reserve: Pick<ReserveToken, 'asset'>,
 ): AaveBorrowAsset | undefined =>
@@ -107,6 +107,23 @@ export const actionPairOf = (
   return { collateral: collateralSymbol, borrowAsset: borrowSymbol };
 };
 
+type DeliveredReserves = {
+  collateral: CollateralReserve[];
+  borrowable: BorrowReserve[];
+};
+
+/**
+ * The delivered reserves the action covers, the rest dropped. The repay and
+ * withdraw actions share its token tables.
+ */
+export const onlyCovered = (
+  market: AaveMarket,
+  { collateral, borrowable }: DeliveredReserves,
+): DeliveredReserves => ({
+  collateral: collateral.filter((reserve) => coversCollateral(market, reserve)),
+  borrowable: borrowable.filter((reserve) => coversBorrow(market, reserve)),
+});
+
 /**
  * The delivered reserves, each one the action does not cover kept in the
  * list but marked unavailable as `coming-soon`, so the pickers can show it
@@ -114,11 +131,8 @@ export const actionPairOf = (
  */
 export const markCoverage = (
   market: AaveMarket,
-  {
-    collateral,
-    borrowable,
-  }: { collateral: CollateralReserve[]; borrowable: BorrowReserve[] },
-): { collateral: CollateralReserve[]; borrowable: BorrowReserve[] } => ({
+  { collateral, borrowable }: DeliveredReserves,
+): DeliveredReserves => ({
   collateral: collateral.map((reserve) =>
     coversCollateral(market, reserve)
       ? reserve

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { parseUnits } from 'viem';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { PositionsSummary } from '../PositionsSummary/PositionsSummary';
@@ -23,6 +24,8 @@ const asset = (symbol: string, amount: number, usd: number): PositionAsset => {
     address: symbol.toLowerCase(),
     symbol,
     amount,
+    decimals: symbol === 'USDC' ? 6 : 18,
+    atomic: parseUnits(String(amount), symbol === 'USDC' ? 6 : 18),
     usd,
   };
 };

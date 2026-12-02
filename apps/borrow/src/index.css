@@ -7,3 +7,15 @@
 #root {
   isolation: isolate;
 }
+
+/*
+ * near-connect's popup CSS (`@hot-labs/near-connect`, build/popups/styles.js)
+ * meant to reset its own headings but writes `.hot-connector-popup p, h1, h2,
+ * h3, h4, h5, h6 { margin: 0 }`: every heading on the page, unlayered, so it
+ * beats Tailwind's layered `mt-*` / `mb-*`. Outside the popup, hand heading
+ * margins back to the layers (`revert-layer`). One class of specificity
+ * outranks its bare `h2`, whenever it is injected.
+ */
+:where(h1, h2, h3, h4, h5, h6):not(.hot-connector-popup *) {
+  margin: revert-layer;
+}

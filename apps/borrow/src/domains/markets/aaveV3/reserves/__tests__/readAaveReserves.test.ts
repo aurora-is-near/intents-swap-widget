@@ -303,6 +303,29 @@ describe('readAaveReserves', () => {
       expect(result.borrowable).toHaveLength(1);
     });
 
+    it('keeps a frozen reserve as closed, at any price', async () => {
+      const { closed } = await read([reserve({ isFrozen: true, price: 0n })]);
+
+      expect(closed.collateral).toHaveLength(1);
+      expect(closed.borrowable).toHaveLength(1);
+    });
+
+    it('keeps the side a reserve is closed on only', async () => {
+      const { closed } = await read([reserve({ ltv: 0n })]);
+
+      expect(closed.collateral).toHaveLength(1);
+      expect(closed.borrowable).toEqual([]);
+    });
+
+    it.each([
+      ['paused', { paused: true }],
+      ['inactive', { isActive: false }],
+    ])('has no way out of a %s reserve', async (_, overrides) => {
+      const { closed } = await read([reserve(overrides)]);
+
+      expect(closed).toEqual({ collateral: [], borrowable: [] });
+    });
+
     it('drops a reserve with borrowing disabled from borrowable only', async () => {
       const result = await read([reserve({ borrowingEnabled: false })]);
 

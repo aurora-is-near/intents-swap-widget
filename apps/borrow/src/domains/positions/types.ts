@@ -17,8 +17,15 @@ export type PositionAsset = {
   /** Token address, lowercase. */
   address: string;
   symbol: string;
-  /** Whole tokens. */
+  /** Whole tokens, for display. */
   amount: number;
+  /** The token's decimals. */
+  decimals: number;
+  /**
+   * `amount` in the token's smallest unit, as the source read it. A repay or
+   * withdraw sizes from a fresh on-chain read, never from this.
+   */
+  atomic: bigint;
   /** Dollar value, `null` when the source has no price for it. */
   usd: number | null;
 };
