@@ -65,6 +65,7 @@ export const commonRecoveryAction = (
     case 'rejected':
     case 'depositRejected':
     case 'cancelDeclined':
+    case 'checkFailed':
       return 'retry';
     case 'quoteMoved':
       return 'refresh';

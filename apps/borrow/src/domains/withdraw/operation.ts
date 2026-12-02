@@ -48,6 +48,8 @@ export const withdrawOperation: ManageOperation<
     kind === 'ownerMismatch'
       ? 'close'
       : commonRecoveryAction(kind),
+  // The recipient is the input's, the same on a retry.
+  withinTerms: (accepted, fresh) => fresh.amount >= accepted.amount,
   quote: async (input) => {
     const { plan, figures } = await prepareWithdraw(input);
 

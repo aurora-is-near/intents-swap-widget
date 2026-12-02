@@ -31,6 +31,10 @@ export const repayOperation: ManageOperation<
   classify: classifyRepayError,
   statusStep: (status) => STATUS_STEP[status],
   recoveryOf: repayRecoveryAction,
+  withinTerms: (accepted, fresh) =>
+    fresh.pay.amount <= accepted.pay.amount &&
+    fresh.pay.max <= accepted.pay.max &&
+    fresh.target >= accepted.target,
   quote: async (input, runner) => {
     const { preview, figures } = await quoteRepay(input, (plan) =>
       runner.preview(plan),

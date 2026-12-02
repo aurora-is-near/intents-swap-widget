@@ -23,7 +23,8 @@ type Kind =
   | 'unknown'
   | 'debtChanged'
   | 'depositRejected'
-  | 'walletDisconnected';
+  | 'walletDisconnected'
+  | 'checkFailed';
 
 type State = ManageState<Input, Figures, Kind>;
 type Event = ManageEvent<Input, Figures>;
@@ -48,10 +49,13 @@ const REJECTION = Object.assign(new Error('User rejected the request.'), {
   code: 4001,
 });
 
-const env = (overrides: Partial<ManageEnv<Kind>> = {}): ManageEnv<Kind> => ({
+const env = (
+  overrides: Partial<ManageEnv<Figures, Kind>> = {},
+): ManageEnv<Figures, Kind> => ({
   wallet: WALLET,
   runnerSigned: false,
   ops: {
+    withinTerms: (accepted, fresh) => accepted.pay === fresh.pay,
     classify: (error) =>
       error instanceof Error && error.message === 'debt'
         ? 'debtChanged'
@@ -97,7 +101,13 @@ const open = (
 const toConfirm = (quoted = QUOTED) =>
   steps(initialManageState, [
     { type: 'START', input: INPUT },
-    { type: 'OPEN_LISTED', attempt: 1, open: undefined, known: undefined },
+    {
+      type: 'OPEN_LISTED',
+      attempt: 1,
+      owner: WALLET,
+      open: undefined,
+      known: undefined,
+    },
     { type: 'QUOTED', attempt: 1, quoted },
   ]).state;
 
@@ -105,7 +115,13 @@ const toConfirm = (quoted = QUOTED) =>
 const toSigning = (quoted = QUOTED) =>
   steps(toConfirm(quoted), [
     { type: 'CONFIRM' },
-    { type: 'OPEN_LISTED', attempt: 1, open: undefined, known: undefined },
+    {
+      type: 'OPEN_LISTED',
+      attempt: 1,
+      owner: WALLET,
+      open: undefined,
+      known: undefined,
+    },
     { type: 'PRECHECKED', attempt: 1 },
   ]);
 
@@ -117,6 +133,7 @@ const RECOVERY: Record<Kind, 'retry' | 'refresh' | 'close'> = {
   unknown: 'close',
   depositRejected: 'retry',
   walletDisconnected: 'close',
+  checkFailed: 'retry',
 };
 
 const view = {
@@ -128,7 +145,13 @@ describe('manageTransition', () => {
   it('checks the wallet, quotes, then confirms', () => {
     const { state, effects } = steps(initialManageState, [
       { type: 'START', input: INPUT },
-      { type: 'OPEN_LISTED', attempt: 1, open: undefined, known: undefined },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 1,
+        owner: WALLET,
+        open: undefined,
+        known: undefined,
+      },
     ]);
 
     expect(state).toMatchObject({ kind: 'quoting', run: { confirmed: false } });
@@ -254,6 +277,7 @@ describe('manageTransition', () => {
       {
         type: 'OPEN_LISTED',
         attempt: 1,
+        owner: WALLET,
         open: open('DEPOSIT_PROCESSING', true),
         known: undefined,
       },
@@ -266,10 +290,22 @@ describe('manageTransition', () => {
     const abandoned = open('CREATED', false);
     const quoted = steps(initialManageState, [
       { type: 'START', input: INPUT },
-      { type: 'OPEN_LISTED', attempt: 1, open: abandoned, known: undefined },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 1,
+        owner: WALLET,
+        open: abandoned,
+        known: undefined,
+      },
       { type: 'QUOTED', attempt: 1, quoted: QUOTED },
       { type: 'CONFIRM' },
-      { type: 'OPEN_LISTED', attempt: 1, open: abandoned, known: undefined },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 1,
+        owner: WALLET,
+        open: abandoned,
+        known: undefined,
+      },
     ]);
 
     expect(quoted.state).toMatchObject({
@@ -362,9 +398,21 @@ describe('manageTransition', () => {
 
     const { state, effects } = steps(rejected, [
       { type: 'RETRY' },
-      { type: 'OPEN_LISTED', attempt: 2, open: undefined, known: undefined },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 2,
+        owner: WALLET,
+        open: undefined,
+        known: undefined,
+      },
       { type: 'QUOTED', attempt: 2, quoted: QUOTED },
-      { type: 'OPEN_LISTED', attempt: 2, open: undefined, known: undefined },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 2,
+        owner: WALLET,
+        open: undefined,
+        known: undefined,
+      },
       { type: 'PRECHECKED', attempt: 2 },
     ]);
 
@@ -374,10 +422,148 @@ describe('manageTransition', () => {
     );
   });
 
+  it('confirms again on retry once the terms changed', () => {
+    const rejected = steps(toSigning().state, [
+      { type: 'RUN_FAILED', attempt: 1, error: REJECTION },
+    ]).state;
+
+    const dearer = { ...QUOTED, figures: { pay: '1,300 USDC' } };
+    const { state, effects } = steps(rejected, [
+      { type: 'RETRY' },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 2,
+        owner: WALLET,
+        open: undefined,
+        known: undefined,
+      },
+      { type: 'QUOTED', attempt: 2, quoted: dearer },
+    ]);
+
+    expect(state).toMatchObject({
+      kind: 'confirm',
+      run: { attempt: 2, confirmed: false, quoted: dearer },
+    });
+    expect(effects).not.toContainEqual(
+      expect.objectContaining({ type: 'drive' }),
+    );
+  });
+
+  it('leaves what was quoted for a wallet no longer connected', () => {
+    const other = env({ wallet: '0xother' });
+
+    expect(steps(toConfirm(), [{ type: 'CONFIRM' }], other)).toMatchObject({
+      state: { kind: 'idle' },
+      effects: [{ type: 'clearDelay' }],
+    });
+    expect(
+      steps(toConfirm(), [{ type: 'WALLET_CHANGED' }], other).state.kind,
+    ).toBe('idle');
+    // Only dropped, or the same one: it stays.
+    expect(
+      steps(
+        toConfirm(),
+        [{ type: 'WALLET_CHANGED' }],
+        env({ wallet: undefined }),
+      ).state.kind,
+    ).toBe('confirm');
+    expect(steps(toConfirm(), [{ type: 'WALLET_CHANGED' }]).state.kind).toBe(
+      'confirm',
+    );
+  });
+
+  it('never retries an unsigned run as another wallet', () => {
+    const rejected = steps(toSigning().state, [
+      { type: 'RUN_FAILED', attempt: 1, error: REJECTION },
+    ]).state;
+
+    const other = env({ wallet: '0xother' });
+
+    expect(steps(rejected, [{ type: 'RETRY' }], other).state.kind).toBe('idle');
+    expect(steps(rejected, [{ type: 'REFRESH' }], other).state.kind).toBe(
+      'idle',
+    );
+  });
+
+  it('lists again when the list is of another wallet', () => {
+    const { state, effects } = steps(toConfirm(), [
+      { type: 'CONFIRM' },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 1,
+        owner: undefined,
+        open: undefined,
+        known: undefined,
+      },
+    ]);
+
+    expect(state).toMatchObject({ kind: 'checking', then: 'run' });
+    expect(effects).toEqual([
+      { type: 'listOpen', attempt: 1 },
+      { type: 'listOpen', attempt: 1 },
+    ]);
+  });
+
+  it('stops a confirmed run whose open requests can’t be listed', () => {
+    const failed = steps(toConfirm(), [
+      { type: 'CONFIRM' },
+      { type: 'OPEN_FAILED', attempt: 1, error: new Error('offline') },
+    ]);
+
+    expect(failed.state).toMatchObject({ kind: 'error', error: 'checkFailed' });
+    expect(failed.effects).toEqual([{ type: 'listOpen', attempt: 1 }]);
+
+    expect(steps(failed.state, [{ type: 'RETRY' }]).state).toMatchObject({
+      kind: 'checking',
+      then: 'quote',
+    });
+  });
+
+  it('still quotes when the first list fails: nothing runs on it', () => {
+    expect(
+      steps(initialManageState, [
+        { type: 'START', input: INPUT },
+        { type: 'OPEN_FAILED', attempt: 1, error: new Error('offline') },
+      ]).state.kind,
+    ).toBe('quoting');
+  });
+
+  it('arms the "taking longer" timer again when a signed run is retried', () => {
+    const failed = steps(toSigning().state, [
+      {
+        type: 'RUNNER',
+        attempt: 1,
+        event: { type: 'created', executionId: EXEC },
+      },
+      {
+        type: 'RUNNER',
+        attempt: 1,
+        event: { type: 'phase', phase: 'awaiting-deposit' },
+      },
+      { type: 'RUN_FAILED', attempt: 1, error: new Error('poll') },
+    ]).state;
+
+    expect(failed).toMatchObject({ kind: 'error', run: { delayArmed: false } });
+
+    const { state, effects } = steps(failed, [{ type: 'RETRY' }]);
+
+    expect(state).toMatchObject({
+      kind: 'tracking',
+      run: { delayArmed: true },
+    });
+    expect(effects).toContainEqual({ type: 'armDelay', attempt: 1 });
+  });
+
   it('classifies a failed quote, and refreshes back to confirm', () => {
     const failed = steps(initialManageState, [
       { type: 'START', input: INPUT },
-      { type: 'OPEN_LISTED', attempt: 1, open: undefined, known: undefined },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 1,
+        owner: WALLET,
+        open: undefined,
+        known: undefined,
+      },
       { type: 'QUOTE_FAILED', attempt: 1, error: new Error('debt') },
     ]).state;
 
@@ -389,7 +575,13 @@ describe('manageTransition', () => {
 
     const { state } = steps(failed, [
       { type: 'REFRESH' },
-      { type: 'OPEN_LISTED', attempt: 2, open: undefined, known: undefined },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 2,
+        owner: WALLET,
+        open: undefined,
+        known: undefined,
+      },
       { type: 'QUOTED', attempt: 2, quoted: QUOTED },
     ]);
 
@@ -399,16 +591,34 @@ describe('manageTransition', () => {
   it('confirms again on retry after a refresh whose quote failed', () => {
     const failed = steps(toConfirm(), [
       { type: 'CONFIRM' },
-      { type: 'OPEN_LISTED', attempt: 1, open: undefined, known: undefined },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 1,
+        owner: WALLET,
+        open: undefined,
+        known: undefined,
+      },
       { type: 'PRECHECK_FAILED', attempt: 1, error: new Error('debt') },
       { type: 'REFRESH' },
-      { type: 'OPEN_LISTED', attempt: 2, open: undefined, known: undefined },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 2,
+        owner: WALLET,
+        open: undefined,
+        known: undefined,
+      },
       { type: 'QUOTE_FAILED', attempt: 2, error: new Error('gas') },
     ]).state;
 
     const { state } = steps(failed, [
       { type: 'RETRY' },
-      { type: 'OPEN_LISTED', attempt: 3, open: undefined, known: undefined },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 3,
+        owner: WALLET,
+        open: undefined,
+        known: undefined,
+      },
       { type: 'QUOTED', attempt: 3, quoted: QUOTED },
     ]);
 
@@ -419,7 +629,13 @@ describe('manageTransition', () => {
   it('checks the accepted dry run once more before it runs', () => {
     const checked = steps(toConfirm(), [
       { type: 'CONFIRM' },
-      { type: 'OPEN_LISTED', attempt: 1, open: undefined, known: undefined },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 1,
+        owner: WALLET,
+        open: undefined,
+        known: undefined,
+      },
     ]);
 
     expect(checked.state).toMatchObject({ kind: 'prechecking' });
@@ -449,7 +665,13 @@ describe('manageTransition', () => {
     const left = steps(initialManageState, [
       { type: 'START', input: INPUT },
       { type: 'CLOSE' },
-      { type: 'OPEN_LISTED', attempt: 1, open: undefined, known: undefined },
+      {
+        type: 'OPEN_LISTED',
+        attempt: 1,
+        owner: WALLET,
+        open: undefined,
+        known: undefined,
+      },
     ]).state;
 
     expect(left).toEqual({ kind: 'idle', attempt: 2 });
@@ -648,7 +870,7 @@ describe('manageTransition', () => {
   });
 
   it('starts a run with a fresh attempt', () => {
-    expect(freshRun(3, INPUT)).toMatchObject({
+    expect(freshRun(3, WALLET, INPUT)).toMatchObject({
       attempt: 3,
       input: INPUT,
       step: 0,

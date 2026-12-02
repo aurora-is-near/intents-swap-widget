@@ -8,11 +8,18 @@ import type { LoanPosition } from '@/domains/positions/types';
  * the dialog's figures come from the dry run (`quoteAddCollateral`).
  */
 
-/** The LTV and health with `addedUsd` more collateral; `null` with no debt. */
+/**
+ * The LTV and health with `addedUsd` more collateral; `null` with no debt, or
+ * when what is added has no price.
+ */
 export const projectedRiskAfterAdd = (
   position: Pick<LoanPosition, 'debtUsd' | 'collateralUsd' | 'liquidationLtv'>,
-  addedUsd: number,
+  addedUsd: number | undefined,
 ): { ltv: number | null; health: number | null } => {
+  if (addedUsd === undefined) {
+    return { ltv: null, health: null };
+  }
+
   const collateralUsd = position.collateralUsd + Math.max(0, addedUsd);
 
   if (position.debtUsd <= 0 || collateralUsd <= 0) {

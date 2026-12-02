@@ -5,8 +5,10 @@ import { fakeLoan, fakeRepaidLoan } from '@/tests/fakePositions';
 import { applySettled } from '../../model/optimistic';
 import {
   clearSettled,
+  isSettledOperations,
   markRepaid,
   markWithdrawn,
+  nextExpiry,
   pruneSettled,
   SETTLED_MAX_AGE_MS,
 } from '../settledOperations';
@@ -126,6 +128,36 @@ describe('settled operations', () => {
         SETTLED_MAX_AGE_MS + 1,
       ).positions,
     ).toEqual([repaidHere, withdrawnHere]);
+  });
+
+  it('accepts only marks it could have written', () => {
+    const withdrawn = {
+      a: { at: 1, amountLabel: '1 WETH', recipientLabel: 'your wallet' },
+    };
+
+    expect(isSettledOperations({ repaid: { a: { at: 1 } }, withdrawn })).toBe(
+      true,
+    );
+    expect(isSettledOperations({ repaid: null, withdrawn: null })).toBe(false);
+    expect(isSettledOperations({ repaid: { a: {} }, withdrawn: {} })).toBe(
+      false,
+    );
+    expect(
+      isSettledOperations({ repaid: {}, withdrawn: { a: { at: 1 } } }),
+    ).toBe(false);
+    expect(isSettledOperations(undefined)).toBe(false);
+  });
+
+  it('says when the oldest mark expires', () => {
+    const mark = { amountLabel: '1 WETH', recipientLabel: 'your wallet' };
+
+    expect(nextExpiry({ repaid: {}, withdrawn: {} })).toBeUndefined();
+    expect(
+      nextExpiry({
+        repaid: { a: { at: 50 } },
+        withdrawn: { b: { ...mark, at: 20 } },
+      }),
+    ).toBe(20 + SETTLED_MAX_AGE_MS);
   });
 
   it('drops marks once they are old', () => {

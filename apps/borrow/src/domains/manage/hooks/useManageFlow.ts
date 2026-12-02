@@ -5,7 +5,7 @@ import {
 } from '@aurora-is-near/intents-connect/react';
 import { useEffect, useRef, useState } from 'react';
 import type { UseExecutionResult } from '@aurora-is-near/intents-connect/react';
-import type { Execution, RunnerEvent } from '@aurora-is-near/intents-connect';
+import type { RunnerEvent } from '@aurora-is-near/intents-connect';
 
 import { assertNever } from '@/utils/assertNever';
 import {
@@ -36,7 +36,7 @@ import type {
 import type { ManageDialogStep } from '../flow/view';
 
 /** What one managed operation (repay, withdraw, Add collateral) brings to the flow. */
-export type ManageOperation<I, F, K extends string> = ManageOps<K> & {
+export type ManageOperation<I, F, K extends string> = ManageOps<F, K> & {
   /** The reads and the dry run(s): what to run, and the dialog's figures. */
   quote: (input: I, runner: UseExecutionResult) => Promise<ManageQuoted<F>>;
   /** What each error state's button does. */
@@ -99,7 +99,7 @@ export const useManageFlow = <I, F, K extends string>(
     return executionRef.current;
   };
 
-  const envNow = (): ManageEnv<K> => ({
+  const envNow = (): ManageEnv<F, K> => ({
     wallet: latest.current.wallet,
     runnerSigned: executionRef.current?.hasSubmittedSignature === true,
     ops: operation,
@@ -170,38 +170,37 @@ export const useManageFlow = <I, F, K extends string>(
     await dispatch(outcome);
   };
 
-  /** The wallet's first open execution; unread (an error) counts as none. */
-  const openExecution = async (): Promise<Execution | undefined> => {
+  /** Lists the wallet's open executions; the first one holds its lock. */
+  const listOpen = async (attempt: number): Promise<void> => {
+    // Captured: another wallet may be connected once the list is back.
     const { wallet: owner, api: client } = latest.current;
 
-    if (owner === undefined) {
-      return undefined;
-    }
+    let outcome: ManageEvent<I, F>;
 
     try {
-      const [open] = await client.listExecutions(owner, {
-        status: IN_FLIGHT_STATUSES,
-      });
+      const [open] =
+        owner === undefined
+          ? []
+          : await client.listExecutions(owner, { status: IN_FLIGHT_STATUSES });
 
-      return open;
-    } catch {
-      return undefined;
+      outcome = {
+        type: 'OPEN_LISTED',
+        attempt,
+        owner,
+        open,
+        known: open ? progressOf(owner, open.id) : undefined,
+      };
+    } catch (error) {
+      outcome = { type: 'OPEN_FAILED', attempt, error };
     }
+
+    await dispatch(outcome);
   };
 
   runEffect = (effect) => {
     switch (effect.type) {
       case 'listOpen':
-        return openExecution().then((open) =>
-          dispatch({
-            type: 'OPEN_LISTED',
-            attempt: effect.attempt,
-            open,
-            known: open
-              ? progressOf(latest.current.wallet, open.id)
-              : undefined,
-          }),
-        );
+        return listOpen(effect.attempt);
       case 'quote':
         return operation.quote(effect.input, runner()).then(
           (quoted) =>
@@ -299,6 +298,11 @@ export const useManageFlow = <I, F, K extends string>(
   executionRef.current = useExecution({ onEvent });
 
   useEffect(() => () => clearTimeout(delayTimerRef.current), []);
+
+  useEffect(() => {
+    void dispatch({ type: 'WALLET_CHANGED' });
+    // Only on a new wallet.
+  }, [wallet]);
 
   const run = state.kind === 'idle' ? undefined : state.run;
 

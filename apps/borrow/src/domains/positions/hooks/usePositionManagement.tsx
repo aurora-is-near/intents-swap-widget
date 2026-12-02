@@ -166,8 +166,7 @@ export const usePositionManagement = ({
     ? `your wallet ${formatAddress(address)}`
     : 'your wallet';
 
-  const recipientLabelOf = (recipient: string | undefined) =>
-    recipient === undefined ||
+  const recipientLabelOf = (recipient: string) =>
     recipient.toLowerCase() === address?.toLowerCase()
       ? ownLabel
       : formatAddress(recipient);
@@ -260,6 +259,7 @@ export const usePositionManagement = ({
 
     return (
       <ManagePanel
+        key={position.id}
         addCollateral={
           addable ? (
             <AddCollateralPanel
@@ -361,7 +361,10 @@ export const usePositionManagement = ({
             : 'your collateral',
           marketName: withdrawInput?.position.marketName ?? 'the market',
           chainName: withdrawInput?.position.chainLabel ?? 'its chain',
-          recipientLabel: recipientLabelOf(withdrawInput?.recipient),
+          // One restored after a reload may go to any address.
+          recipientLabel: withdrawInput
+            ? recipientLabelOf(withdrawInput.recipient)
+            : 'the recipient',
         })}
         {...dialogProps(withdraw)}
       />

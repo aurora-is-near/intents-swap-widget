@@ -29,17 +29,34 @@ export const SETTLED_MAX_AGE_MS = 10 * 60_000;
 
 const EMPTY: SettledOperations = { repaid: {}, withdrawn: {} };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isRepaidMark = (value: unknown) =>
+  isRecord(value) && typeof value.at === 'number';
+
+const isWithdrawnMark = (value: unknown) =>
+  isRecord(value) &&
+  typeof value.at === 'number' &&
+  typeof value.amountLabel === 'string' &&
+  typeof value.recipientLabel === 'string';
+
+/** Checks what storage holds: another version may have written it. */
+export const isSettledOperations = (
+  value: unknown,
+): value is SettledOperations =>
+  isRecord(value) &&
+  isRecord(value.repaid) &&
+  isRecord(value.withdrawn) &&
+  Object.values(value.repaid).every(isRepaidMark) &&
+  Object.values(value.withdrawn).every(isWithdrawnMark);
+
 const read = (): SettledOperations => {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : undefined;
 
-    return parsed &&
-      typeof parsed === 'object' &&
-      'repaid' in parsed &&
-      'withdrawn' in parsed
-      ? (parsed as SettledOperations)
-      : EMPTY;
+    return isSettledOperations(parsed) ? parsed : EMPTY;
   } catch {
     return EMPTY;
   }
@@ -117,6 +134,18 @@ export const pruneSettled = (
   ) {
     write(next);
   }
+};
+
+/** When the oldest mark expires; `undefined` with none. */
+export const nextExpiry = ({
+  repaid,
+  withdrawn,
+}: SettledOperations): number | undefined => {
+  const marks = [...Object.values(repaid), ...Object.values(withdrawn)];
+
+  return marks.length === 0
+    ? undefined
+    : Math.min(...marks.map(({ at }) => at)) + SETTLED_MAX_AGE_MS;
 };
 
 /**

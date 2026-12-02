@@ -53,7 +53,7 @@ const SIGNING = {
 /** What a tracked run waits for; only step 0 can wait for a deposit. */
 const trackedNote = <I, F, K extends string>(
   run: ManageRun<I, F>,
-  statusStep: ManageOps<K>['statusStep'],
+  statusStep: ManageOps<F, K>['statusStep'],
 ): ManagePendingNote => {
   // An out-operation (withdraw) has no deposit leg, so no step for one.
   const takesDeposit = statusStep('DEPOSIT_PENDING') !== undefined;
@@ -75,7 +75,7 @@ export const manageDialogStep = <I, F, K extends string>(
   {
     recoveryOf,
     statusStep,
-  }: Pick<ManageOps<K>, 'statusStep'> & {
+  }: Pick<ManageOps<F, K>, 'statusStep'> & {
     recoveryOf: (kind: K) => ManageRecoveryAction;
   },
 ): ManageDialogStep<K> | undefined => {

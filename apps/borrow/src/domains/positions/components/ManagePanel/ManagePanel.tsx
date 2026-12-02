@@ -22,7 +22,14 @@ const focusAfterShow = (id: string) => {
     const control =
       target?.querySelector<HTMLElement>('input, [role="slider"]') ?? target;
 
-    control?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    const reduced = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)',
+    )?.matches;
+
+    control?.scrollIntoView?.({
+      block: 'center',
+      behavior: reduced ? 'auto' : 'smooth',
+    });
     control?.focus();
   });
 };

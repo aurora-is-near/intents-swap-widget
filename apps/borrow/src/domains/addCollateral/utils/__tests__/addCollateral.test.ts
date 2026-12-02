@@ -235,6 +235,13 @@ describe('addCollateralForm', () => {
     });
   });
 
+  it('projects nothing when what is added has no price', () => {
+    expect(projectedRiskAfterAdd(fakeLoan(), undefined)).toEqual({
+      ltv: null,
+      health: null,
+    });
+  });
+
   it('prices collateral at the loan’s read price', () => {
     expect(collateralUsdOf(fakeLoan(), 5n * 10n ** 17n, 18)).toBeCloseTo(1500);
     expect(

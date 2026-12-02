@@ -56,6 +56,12 @@ export function PayWithPicker({
   const triggerId = useId();
   const [filter, setFilter] = useState(ALL_FILTERS);
   const chain = origin ? chainOf(origin.chain) : undefined;
+  const chains = unique(tokens.map(({ chain: slug }) => slug));
+  // A chain that left the wallet's tokens no longer filters them.
+  const active =
+    filter.chain === ALL_FILTERS.chain || chains.includes(filter.chain)
+      ? filter
+      : ALL_FILTERS;
 
   return (
     <div ref={anchor}>
@@ -66,15 +72,15 @@ export function PayWithPicker({
         className="w-full"
         filters={
           <TokenFilters
-            chains={unique(tokens.map(({ chain: slug }) => slug))}
+            chains={chains}
             groups={false}
-            value={filter}
+            value={active}
             onChange={setFilter}
           />
         }
         id={triggerId}
         options={tokens
-          .filter((token) => passes(filter, token.symbol, [token.chain]))
+          .filter((token) => passes(active, token.symbol, [token.chain]))
           .map(fundingOption)}
         selected={{
           symbol: origin?.symbol ?? '',

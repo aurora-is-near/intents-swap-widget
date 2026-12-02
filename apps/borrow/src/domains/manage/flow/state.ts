@@ -12,11 +12,13 @@ export type ManageRun<I, F> = {
   attempt: number;
   /** The form input; `undefined` for one restored after a reload. */
   input?: I;
+  /** The wallet it is quoted for and, until signed, may only run as. */
+  wallet?: string;
   /** The accepted dry run; kept through signing, pending, done and errors. */
   quoted?: ManageQuoted<F>;
   /**
-   * The user confirmed: a fresh quote (a retry's) runs at once instead of
-   * going back to confirm. A refresh takes it back.
+   * The user confirmed: a fresh quote (a retry's) within the accepted terms
+   * runs at once instead of going back to confirm. A refresh takes it back.
    */
   confirmed: boolean;
   executionId?: string;
@@ -98,9 +100,11 @@ export const attemptOf = (
 /** A run that has not started anything yet. */
 export const freshRun = <I, F>(
   attempt: number,
+  wallet: string | undefined,
   input?: I,
 ): ManageRun<I, F> => ({
   attempt,
+  wallet,
   input,
   confirmed: false,
   step: 0,

@@ -172,7 +172,7 @@ export const quoteAddCollateral = async (
         ...(addedUsd !== undefined && { usd: addedUsd }),
       },
       conversion: origin.assetId !== collateral.assetId,
-      ...projectedRiskAfterAdd(position, addedUsd ?? 0),
+      ...projectedRiskAfterAdd(position, addedUsd),
     },
   };
 };

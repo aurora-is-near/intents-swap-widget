@@ -18,7 +18,7 @@ import type {
   ManageRun,
   ManageState,
 } from './state';
-import type { ManageStep } from './types';
+import type { ManageDriveHow, ManageStep } from './types';
 
 /*
  * A repay, withdraw or Add collateral as a pure transition: `(state, event, env) → { state,
@@ -58,8 +58,20 @@ const isTerminal = (status: ExecutionStatus | undefined) =>
 
 const isSigned = <I, F, K extends string>(
   run: ManageRun<I, F>,
-  env: ManageEnv<K>,
+  env: ManageEnv<F, K>,
 ) => run.signed || env.runnerSigned;
+
+/**
+ * Another wallet is connected than the run was quoted for. A wallet that
+ * only dropped is not one: the runner refuses without it.
+ */
+const isOtherWallet = <I, F, K extends string>(
+  run: ManageRun<I, F>,
+  env: ManageEnv<F, K>,
+) =>
+  run.wallet !== undefined &&
+  env.wallet !== undefined &&
+  run.wallet !== env.wallet;
 
 const maxStep = (a: ManageStep, b: number): ManageStep =>
   Math.min(2, Math.max(a, b)) as ManageStep;
@@ -107,6 +119,18 @@ const check = <I, F, K extends string>(
 const requote = <I, F, K extends string>(
   run: ManageRun<I, F>,
 ): ManageTransition<I, F, K> => check(resetRun(run, run.attempt + 1), 'quote');
+
+/** Reads and prices the run's input; a restored run has none. */
+const quote = <I, F, K extends string>(
+  state: AnyState<I, F, K>,
+  run: ManageRun<I, F>,
+): ManageTransition<I, F, K> =>
+  run.input === undefined
+    ? leave(state)
+    : {
+        state: { kind: 'quoting', run },
+        effects: [{ type: 'quote', attempt: run.attempt, input: run.input }],
+      };
 
 /** The operation checks the accepted dry run once more, then it runs. */
 const precheck = <I, F, K extends string>(
@@ -194,7 +218,7 @@ const toDone = <I, F, K extends string>(
 const onRunnerEvent = <I, F, K extends string>(
   state: Running<I, F, K>,
   event: RunnerEvent,
-  env: ManageEnv<K>,
+  env: ManageEnv<F, K>,
 ): ManageTransition<I, F, K> => {
   const { run } = state;
 
@@ -270,6 +294,38 @@ const isRunning = <I, F, K extends string>(
 ): state is Running<I, F, K> =>
   state.kind === 'signing' || state.kind === 'tracking';
 
+/** Nothing is asked of the wallet yet, and the next step may ask. */
+const isBeforeRun = <I, F, K extends string>(
+  state: AnyState<I, F, K>,
+): state is Extract<
+  AnyState<I, F, K>,
+  { kind: 'checking' | 'quoting' | 'confirm' | 'prechecking' }
+> =>
+  state.kind === 'checking' ||
+  state.kind === 'quoting' ||
+  state.kind === 'confirm' ||
+  state.kind === 'prechecking';
+
+/**
+ * Tracks a signed run again: its "taking longer" timer stopped with the
+ * failure, so it starts over.
+ */
+const trackAgain = <I, F, K extends string>(
+  run: ManageRun<I, F>,
+  how: ManageDriveHow,
+): ManageTransition<I, F, K> => ({
+  state: {
+    kind: 'tracking',
+    run: { ...run, delayArmed: true },
+    warning: false,
+    hidden: false,
+  },
+  effects: [
+    { type: 'armDelay', attempt: run.attempt },
+    { type: 'drive', attempt: run.attempt, how },
+  ],
+});
+
 /** Whether an effect result is for the state's current attempt. */
 const isCurrent = <I, F, K extends string>(
   state: AnyState<I, F, K>,
@@ -284,7 +340,7 @@ const isCurrent = <I, F, K extends string>(
 const isDeclinedSignature = <I, F, K extends string>(
   error: unknown,
   run: ManageRun<I, F>,
-  env: ManageEnv<K>,
+  env: ManageEnv<F, K>,
 ) =>
   run.executionId !== undefined &&
   !isSigned(run, env) &&
@@ -293,13 +349,17 @@ const isDeclinedSignature = <I, F, K extends string>(
 
 const onRetry = <I, F, K extends string>(
   state: AnyState<I, F, K>,
-  env: ManageEnv<K>,
+  env: ManageEnv<F, K>,
 ): ManageTransition<I, F, K> => {
   if (state.kind !== 'error') {
     return stay(state);
   }
 
   const { run } = state;
+
+  if (!isSigned(run, env) && isOtherWallet(run, env)) {
+    return leave(state);
+  }
 
   if (state.declinedCancel) {
     const { executionId, next } = state.declinedCancel;
@@ -308,12 +368,7 @@ const onRetry = <I, F, K extends string>(
   }
 
   if (state.error === 'depositRejected' && run.executionId !== undefined) {
-    return {
-      state: { kind: 'tracking', run, warning: false, hidden: false },
-      effects: [
-        { type: 'drive', attempt: run.attempt, how: { kind: 'retryDeposit' } },
-      ],
-    };
+    return trackAgain(run, { kind: 'retryDeposit' });
   }
 
   // Signed and still live (taking longer, or an unread failure): watch on.
@@ -322,16 +377,7 @@ const onRetry = <I, F, K extends string>(
     isSigned(run, env) &&
     !isTerminal(run.status)
   ) {
-    return {
-      state: { kind: 'tracking', run, warning: false, hidden: false },
-      effects: [
-        {
-          type: 'drive',
-          attempt: run.attempt,
-          how: { kind: 'resume', executionId: run.executionId },
-        },
-      ],
-    };
+    return trackAgain(run, { kind: 'resume', executionId: run.executionId });
   }
 
   // Restored: there is no input to quote afresh from.
@@ -340,7 +386,7 @@ const onRetry = <I, F, K extends string>(
 
 const onClose = <I, F, K extends string>(
   state: AnyState<I, F, K>,
-  env: ManageEnv<K>,
+  env: ManageEnv<F, K>,
 ): ManageTransition<I, F, K> => {
   switch (state.kind) {
     case 'tracking':
@@ -395,8 +441,17 @@ const onClose = <I, F, K extends string>(
 export const manageTransition = <I, F, K extends string>(
   state: AnyState<I, F, K>,
   event: ManageEvent<I, F>,
-  env: ManageEnv<K>,
+  env: ManageEnv<F, K>,
 ): ManageTransition<I, F, K> => {
+  // Quoted for one wallet, it never runs as another.
+  if (
+    event.type !== 'START' &&
+    isBeforeRun(state) &&
+    isOtherWallet(state.run, env)
+  ) {
+    return leave(state);
+  }
+
   switch (event.type) {
     case 'START': {
       // One request at a time: the one tracked out of sight is shown again.
@@ -408,7 +463,8 @@ export const manageTransition = <I, F, K extends string>(
         return stay(state);
       }
 
-      const run = freshRun<I, F>(attemptOf(state) + 1, event.input);
+      const run = freshRun<I, F>(attemptOf(state) + 1, env.wallet, event.input);
+
       const checked = check<I, F, K>(run, 'quote');
 
       return {
@@ -426,10 +482,16 @@ export const manageTransition = <I, F, K extends string>(
       return onRetry(state, env);
 
     case 'REFRESH':
-      return (state.kind === 'error' || state.kind === 'confirm') &&
-        state.run.input !== undefined
-        ? requote({ ...state.run, confirmed: false })
-        : stay(state);
+      if (
+        (state.kind !== 'error' && state.kind !== 'confirm') ||
+        state.run.input === undefined
+      ) {
+        return stay(state);
+      }
+
+      return isOtherWallet(state.run, env)
+        ? leave(state)
+        : requote({ ...state.run, confirmed: false });
 
     case 'CLOSE':
       return onClose(state, env);
@@ -442,7 +504,7 @@ export const manageTransition = <I, F, K extends string>(
       const { execution, known } = event;
       const attempt = state.attempt + 1;
       const run: ManageRun<I, F> = {
-        ...freshRun<I, F>(attempt),
+        ...freshRun<I, F>(attempt, env.wallet),
         confirmed: true,
         executionId: execution.id,
         owner: env.wallet,
@@ -466,33 +528,46 @@ export const manageTransition = <I, F, K extends string>(
       const { run, then } = state;
       const { open, known } = event;
 
+      // Listed for a wallet no longer connected: it says nothing of this one.
+      if (event.owner !== env.wallet) {
+        return check(run, then);
+      }
+
       if (open && isOngoingExecution(open, known)) {
         return stay(fail(run, 'busy' as K, undefined, 0));
       }
 
       if (then === 'quote') {
-        return run.input === undefined
-          ? leave(state)
-          : {
-              state: { kind: 'quoting', run },
-              effects: [
-                { type: 'quote', attempt: run.attempt, input: run.input },
-              ],
-            };
+        return quote(state, run);
       }
 
       // Abandoned: it blocks this one, so the wallet is asked to delete it.
       return open ? cancel(run, open.id, env.wallet, 'run') : precheck(run);
     }
 
+    // Nothing runs unchecked; a quote alone asks nothing of the wallet.
+    case 'OPEN_FAILED':
+      if (state.kind !== 'checking' || !isCurrent(state, event.attempt)) {
+        return stay(state);
+      }
+
+      return state.then === 'quote'
+        ? quote(state, state.run)
+        : stay(fail(state.run, 'checkFailed' as K, event.error, 0));
+
     case 'QUOTED': {
       if (state.kind !== 'quoting' || !isCurrent(state, event.attempt)) {
         return stay(state);
       }
 
+      const { confirmed, quoted: accepted } = state.run;
       const run = { ...state.run, quoted: event.quoted };
 
-      return run.confirmed ? check(run, 'run') : stay({ kind: 'confirm', run });
+      return confirmed &&
+        accepted &&
+        env.ops.withinTerms(accepted.figures, event.quoted.figures)
+        ? check(run, 'run')
+        : stay({ kind: 'confirm', run: { ...run, confirmed: false } });
     }
 
     case 'QUOTE_FAILED':
@@ -553,7 +628,7 @@ export const manageTransition = <I, F, K extends string>(
 
       return {
         state: fail(
-          run,
+          { ...run, delayArmed: false },
           env.ops.classify(event.error, run.status),
           event.error,
         ),

@@ -10,6 +10,7 @@ import type { FundingAsset } from '@/domains/wallet/types';
 
 import { repayDialogContent } from '../../components/RepayDialog/repayDialogContent';
 import { projectedRisk, repayCta } from '../../model/repayForm';
+import { repayOperation } from '../../operation';
 import { classifyRepayError, repayRecoveryAction } from '../classifyRepayError';
 import { precheckRepay, quoteRepay } from '../quote';
 import { repayTarget } from '../sizing';
@@ -268,6 +269,20 @@ describe('precheckRepay', () => {
     ltv: null,
     health: null,
   };
+
+  it('runs a retry unconfirmed only within the accepted terms', () => {
+    const { withinTerms } = repayOperation;
+    const paying = (amount: bigint, max: bigint) => ({
+      ...figures,
+      pay: { ...figures.pay, amount, max },
+    });
+
+    expect(withinTerms(paying(10n, 12n), paying(10n, 12n))).toBe(true);
+    expect(withinTerms(paying(10n, 12n), paying(9n, 11n))).toBe(true);
+    expect(withinTerms(paying(10n, 12n), paying(11n, 12n))).toBe(false);
+    expect(withinTerms(paying(10n, 12n), paying(10n, 13n))).toBe(false);
+    expect(withinTerms(figures, { ...figures, target: 1n })).toBe(false);
+  });
 
   it('lets a full repay run while the buffer covers the debt', async () => {
     await expect(

@@ -94,10 +94,16 @@ export function AddCollateralPanel({
 }: AddCollateralPanelProps) {
   const labelId = useId();
   const [picked, setPicked] = useState<string | undefined>(undefined);
-  const [typed, setTyped] = useState('');
+  const [entry, setEntry] = useState<{ assetId?: string; value: string }>({
+    value: '',
+  });
+
   const tokens = payableTokens(rows, collateral.assetId);
   const origin = tokens.find(({ assetId }) => assetId === picked) ?? tokens[0];
 
+  // An amount is of the token it was typed for: a balance refresh may put
+  // another one first.
+  const typed = entry.assetId === origin?.assetId ? entry.value : '';
   const amount = origin ? toAtomic(typed, origin.decimals) : 0n;
   const symbol = shownSymbol(position.collateral, collateral);
   const estimate = useRouteEstimate({
@@ -123,7 +129,10 @@ export function AddCollateralPanel({
       : (collateralUsdOf(position, out, collateral.decimals) ??
         (estimate.status === 'ok' ? estimate.usd : undefined));
 
-  const risk = projectedRiskAfterAdd(position, addedUsd ?? 0);
+  // The loan as it is until there is an amount to add.
+  const risk =
+    out === undefined ? position : projectedRiskAfterAdd(position, addedUsd);
+
   const payUsd = originUsd(origin, amount);
   const conversion =
     origin !== undefined && origin.assetId !== collateral.assetId;
@@ -143,7 +152,7 @@ export function AddCollateralPanel({
           tokens={tokens}
           onPick={(assetId) => {
             setPicked(assetId);
-            setTyped('');
+            setEntry({ assetId, value: '' });
           }}
         />
       ) : (
@@ -171,7 +180,7 @@ export function AddCollateralPanel({
           </>
         }
         value={typed}
-        onValueChange={setTyped}
+        onValueChange={(value) => setEntry({ assetId: origin?.assetId, value })}
       />
 
       <div className="mt-4 rounded-18 bg-sf2 px-4.5 py-3.5 leading-font">
@@ -188,22 +197,8 @@ export function AddCollateralPanel({
       </div>
 
       <dl className="m-0 mt-2">
-        <KvRow
-          label="New LTV"
-          value={
-            addedUsd === undefined
-              ? formatLtv(position.ltv)
-              : formatLtv(risk.ltv)
-          }
-        />
-        <KvRow
-          label="New health"
-          value={
-            addedUsd === undefined
-              ? formatHealth(position.health)
-              : formatHealth(risk.health)
-          }
-        />
+        <KvRow label="New LTV" value={formatLtv(risk.ltv)} />
+        <KvRow label="New health" value={formatHealth(risk.health)} />
         {conversion ? (
           <KvRow label={`Auto-convert to ${symbol}`} value="Priced by 1Click" />
         ) : null}

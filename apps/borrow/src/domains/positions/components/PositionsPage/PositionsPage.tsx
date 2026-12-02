@@ -5,6 +5,7 @@ import { usePositionManagement } from '../../hooks/usePositionManagement';
 import { usePositions } from '../../hooks/usePositions';
 import { applySettled } from '../../model/optimistic';
 import {
+  nextExpiry,
   pruneSettled,
   useSettledOperations,
 } from '../../stores/settledOperations';
@@ -46,6 +47,23 @@ export function PositionsPage() {
       withdrawn: superseded ? superseded.split(',') : [],
     });
   }, [agreed, superseded]);
+
+  // Reads that bring nothing new render nothing, so an old mark is dropped by
+  // the clock.
+  useEffect(() => {
+    const expiry = nextExpiry(settled);
+
+    if (expiry === undefined) {
+      return undefined;
+    }
+
+    const timer = setTimeout(
+      () => pruneSettled({ repaid: [], withdrawn: [] }),
+      Math.max(0, expiry - Date.now()),
+    );
+
+    return () => clearTimeout(timer);
+  }, [settled]);
 
   return (
     <>

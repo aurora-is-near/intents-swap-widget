@@ -36,8 +36,11 @@ const panel = (
   const onAdd = vi.fn();
   const onConnect = vi.fn();
 
-  render(
-    <QueryClientProvider client={createTestQueryClient()}>
+  const client = createTestQueryClient();
+  const ui = (
+    overrides: Partial<ComponentProps<typeof AddCollateralPanel>> = {},
+  ) => (
+    <QueryClientProvider client={client}>
       <AddCollateralPanel
         address="0x00000000000000000000000000000000000000bb"
         busy={false}
@@ -49,11 +52,18 @@ const panel = (
         onAdd={onAdd}
         onConnect={onConnect}
         {...props}
+        {...overrides}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 
-  return { onAdd, onConnect };
+  const { rerender } = render(ui());
+
+  return {
+    onAdd,
+    onConnect,
+    update: (overrides: Parameters<typeof ui>[0]) => rerender(ui(overrides)),
+  };
 };
 
 const picker = () => screen.getByRole('button', { name: /^Add with / });
@@ -110,6 +120,19 @@ describe('AddCollateralPanel', () => {
     await userEvent.click(add);
 
     expect(onAdd).toHaveBeenCalledWith(USDC_ARB, 1_500_000_000n);
+  });
+
+  it('drops the amount when another token takes the first place', async () => {
+    const { update } = panel({ rows: [USDC_ARB] });
+
+    await userEvent.type(amountField(), '2');
+
+    expect(amountField()).toHaveValue('2');
+
+    update({ rows: [USDC_ARB, WETH] });
+
+    expect(picker()).toHaveAccessibleName('Add with WETH Base');
+    expect(amountField()).toHaveValue('');
   });
 
   it('says when the wallet can’t cover it', async () => {

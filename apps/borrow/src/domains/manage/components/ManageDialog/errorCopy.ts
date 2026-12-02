@@ -51,6 +51,13 @@ export const commonErrorCopy = (
         button: 'Close',
         tone: 'error',
       };
+    case 'checkFailed':
+      return {
+        title: 'Couldn’t check for open requests',
+        text: 'We couldn’t check whether another request from this wallet is still on its way, so this one was stopped. Nothing was sent.',
+        button: 'Try again',
+        tone: 'error',
+      };
     case 'walletDisconnected':
       return {
         title: 'Wallet disconnected',

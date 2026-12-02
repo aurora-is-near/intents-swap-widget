@@ -19,6 +19,8 @@ export type ManageEvent<I, F> =
   | { type: 'RETRY' }
   | { type: 'REFRESH' }
   | { type: 'CLOSE' }
+  /** The connected wallet changed: what was quoted for another one is left. */
+  | { type: 'WALLET_CHANGED' }
   | {
       type: 'RESTORE';
       execution: RestorableExecution;
@@ -28,9 +30,12 @@ export type ManageEvent<I, F> =
   | {
       type: 'OPEN_LISTED';
       attempt: number;
+      /** The wallet listed, whose progress `known` is. */
+      owner: string | undefined;
       open: Execution | undefined;
       known: ExecutionProgress | undefined;
     }
+  | { type: 'OPEN_FAILED'; attempt: number; error: unknown }
   | { type: 'QUOTED'; attempt: number; quoted: ManageQuoted<F> }
   | { type: 'QUOTE_FAILED'; attempt: number; error: unknown }
   | { type: 'PRECHECKED'; attempt: number }
@@ -48,16 +53,16 @@ export type ManageEvent<I, F> =
   | { type: 'DELAY_ELAPSED'; attempt: number };
 
 /** What the transition reads from outside, at the moment of the event. */
-export type ManageEnv<K extends string> = {
+export type ManageEnv<F, K extends string> = {
   wallet: string | undefined;
   /** The runner submitted the signature (`hasSubmittedSignature`). */
   runnerSigned: boolean;
-  ops: ManageOps<K>;
+  ops: ManageOps<F, K>;
 };
 
 /** What the machine asks the hook to do: data only. */
 export type ManageEffect<I, F> =
-  /** List the wallet's open executions → `OPEN_LISTED`. */
+  /** List the wallet's open executions → `OPEN_LISTED` / `OPEN_FAILED`. */
   | { type: 'listOpen'; attempt: number }
   /** The operation's reads and dry runs → `QUOTED` / `QUOTE_FAILED`. */
   | { type: 'quote'; attempt: number; input: I }

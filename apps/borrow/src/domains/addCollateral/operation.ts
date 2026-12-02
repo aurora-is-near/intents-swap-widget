@@ -31,6 +31,9 @@ export const addCollateralOperation: ManageOperation<
   classify: classifyAddCollateralError,
   statusStep: (status) => STATUS_STEP[status],
   recoveryOf: addCollateralRecoveryAction,
+  withinTerms: (accepted, fresh) =>
+    fresh.pay.amount <= accepted.pay.amount &&
+    fresh.added.amount >= accepted.added.amount,
   quote: async (input, runner) => {
     const { preview, figures } = await quoteAddCollateral(input, (plan) =>
       runner.preview(plan),
