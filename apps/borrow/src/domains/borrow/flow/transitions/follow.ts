@@ -1,5 +1,6 @@
 import type { Execution } from '@aurora-is-near/intents-connect';
 
+import { AAVE_BORROW_INTENT } from '../../utils/recipe';
 import { STATUS_STEP } from '../guards';
 import { attemptOf, freshRun } from '../state';
 import { maxStep, toPending } from './progress';
@@ -51,9 +52,21 @@ export const follow = (
 };
 
 /**
+ * An execution filed as something other than a borrow (a repayment or a
+ * withdrawal from My positions). One without metadata can't be told apart,
+ * and is taken for a borrow.
+ */
+const isOtherIntent = (open: Execution) => {
+  const intent = open.metadata?.intent;
+
+  return intent !== undefined && intent !== AAVE_BORROW_INTENT;
+};
+
+/**
  * The previous borrow, still on its way, blocks a new one: it is shown and
- * tracked instead (`notifyPrevious` names it as the previous one); without
- * an `onPrevious`, the run stops at `busy`.
+ * tracked instead (`notifyPrevious` names it as the previous one). Without
+ * an `onPrevious`, or when the request on its way is not a borrow (a
+ * repayment holds the same wallet lock), the run stops at `busy`.
  */
 export const showPrevious = (
   state: BorrowState & { run: Run },
@@ -61,7 +74,7 @@ export const showPrevious = (
   known: ExecutionProgress | undefined,
   env: FlowEnv,
 ): Transition => {
-  if (!env.hasOnPrevious) {
+  if (!env.hasOnPrevious || isOtherIntent(open)) {
     return {
       state: {
         kind: 'error',

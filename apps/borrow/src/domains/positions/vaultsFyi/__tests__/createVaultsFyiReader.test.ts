@@ -61,8 +61,24 @@ describe('readOwnerPositions', () => {
       marketName: 'Aave V3',
       owner: OWNER.toLowerCase(),
       manageable: true,
-      collateral: [{ symbol: 'WETH', amount: 1, usd: 3000 }],
-      debt: [{ symbol: 'USDC', amount: 1200, usd: 1200 }],
+      collateral: [
+        {
+          symbol: 'WETH',
+          amount: 1,
+          decimals: 18,
+          atomic: 10n ** 18n,
+          usd: 3000,
+        },
+      ],
+      debt: [
+        {
+          symbol: 'USDC',
+          amount: 1200,
+          decimals: 6,
+          atomic: 1_200_000_000n,
+          usd: 1200,
+        },
+      ],
       collateralUsd: 3000,
       debtUsd: 1200,
       ltv: 0.4,
@@ -90,6 +106,43 @@ describe('readOwnerPositions', () => {
       ltv: null,
       health: null,
     });
+  });
+
+  // vaults.fyi's `ltv` is the account's limit: 0.81 for this loan at 0.51, as
+  // read on 2026-12-02 (health 1.64).
+  it("computes the LTV from the reserves, not from the answer's `ltv`", async () => {
+    const [base] = ownerPositions.data;
+    const [weth, borrowed] = base?.assets ?? [];
+
+    answer({
+      data: [
+        {
+          ...base,
+          ltv: 0.81,
+          assets: [
+            { ...weth, suppliedUsd: '4.85' },
+            { ...borrowed, borrowedUsd: '2.49' },
+          ],
+        },
+      ],
+    });
+
+    const [loan] = await reader.readOwnerPositions(OWNER);
+
+    expect(loan?.ltv).toBeCloseTo(0.513, 3);
+  });
+
+  it('leaves the LTV unknown while a reserve has no price', async () => {
+    const [base] = ownerPositions.data;
+    const [weth, borrowed] = base?.assets ?? [];
+
+    answer({
+      data: [{ ...base, assets: [weth, { ...borrowed, borrowedUsd: null }] }],
+    });
+
+    const [loan] = await reader.readOwnerPositions(OWNER);
+
+    expect(loan?.ltv).toBeNull();
   });
 
   it('keeps every reserve of each market, with its positionId', async () => {
@@ -206,6 +259,38 @@ describe('readMarketPosition', () => {
     answer({ ...repaidMarketPosition, assets: [] });
 
     expect(await reader.readMarketPosition(OWNER, BASE)).toBeNull();
+  });
+
+  // As read on 2026-12-01: what a withdraw of the exact balance left behind.
+  it('is null for dust collateral left after a withdraw', async () => {
+    const [weth] = repaidMarketPosition.assets;
+
+    answer({
+      ...repaidMarketPosition,
+      assets: [
+        {
+          ...weth,
+          suppliedNative: '42197419',
+          suppliedUsd: '0.00000007198133736863207',
+        },
+      ],
+    });
+
+    expect(await reader.readMarketPosition(OWNER, BASE)).toBeNull();
+  });
+
+  it('keeps a small collateral without a price, which may be worth anything', async () => {
+    const [weth] = repaidMarketPosition.assets;
+
+    answer({
+      ...repaidMarketPosition,
+      assets: [{ ...weth, suppliedNative: '42197419', suppliedUsd: null }],
+    });
+
+    expect(await reader.readMarketPosition(OWNER, BASE)).toMatchObject({
+      status: 'repaid',
+      collateral: [{ symbol: 'WETH', usd: null }],
+    });
   });
 });
 

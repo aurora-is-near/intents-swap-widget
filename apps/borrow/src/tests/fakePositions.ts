@@ -1,3 +1,4 @@
+import { parseUnits } from 'viem';
 import { vi } from 'vitest';
 
 import type {
@@ -20,11 +21,15 @@ export const ARB_MARKET: PositionMarketRef = {
 
 let fakeAssetCount = 0;
 
+/** Decimals of the stablecoins fake loans use; anything else has 18. */
+const FAKE_DECIMALS: Record<string, number> = { USDC: 6, USDT: 6 };
+
 /** A reserve with its own id, so no two fake loans share a balance. */
 export const fakeAsset = (
   symbol: string,
   amount: number,
   usd: number | null,
+  decimals = FAKE_DECIMALS[symbol] ?? 18,
 ): PositionAsset => {
   fakeAssetCount += 1;
 
@@ -33,6 +38,8 @@ export const fakeAsset = (
     address: symbol.toLowerCase(),
     symbol,
     amount,
+    decimals,
+    atomic: parseUnits(String(amount), decimals),
     usd,
   };
 };

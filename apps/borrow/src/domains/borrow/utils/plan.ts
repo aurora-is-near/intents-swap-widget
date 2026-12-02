@@ -27,6 +27,41 @@ export type BorrowOrigin = {
   contractAddress?: string;
 };
 
+/**
+ * What every bridge-in plan (borrow, repay, Add collateral) says of its
+ * deposit: the quote from `origin` into `destinationAsset`, and the token the
+ * wallet sends. `amount` is what `swapType` fixes: what the user pays
+ * (`EXACT_INPUT`), or what arrives (`EXACT_OUTPUT`).
+ */
+export const bridgeInDeposit = ({
+  origin,
+  amount,
+  destinationAsset,
+  swapType,
+}: {
+  origin: BorrowOrigin;
+  amount: bigint;
+  destinationAsset: string;
+  swapType: 'EXACT_INPUT' | 'EXACT_OUTPUT';
+}) => ({
+  // No deadline: each preview stamps a fresh one.
+  quote: {
+    // Native NEAR is quoted as wNEAR; its deposit wraps it.
+    originAsset: toQuoteAssetId(origin),
+    destinationAsset,
+    amount: amount.toString(),
+    swapType,
+    slippageTolerance: BORROW_SLIPPAGE_BPS,
+  },
+  originChain: origin.chain,
+  originToken: {
+    contractAddress: origin.contractAddress,
+    decimals: origin.decimals,
+  },
+  // The wallet holding the token sends the deposit.
+  depositViaWallet: true,
+});
+
 export type BorrowPlanInput = {
   adapter: Pick<LendingMarketAdapter, 'borrowRecipe'>;
   market: LendingMarket;
@@ -69,20 +104,10 @@ export const buildBorrowPlan = ({
     originAsset: toQuoteAssetId(origin),
     originAmount: amount.toString(),
   },
-  // No deadline: each preview stamps a fresh one.
-  quote: {
-    // Native NEAR is quoted as wNEAR; its deposit wraps it.
-    originAsset: toQuoteAssetId(origin),
+  ...bridgeInDeposit({
+    origin,
+    amount,
     destinationAsset: collateral.assetId,
-    amount: amount.toString(),
     swapType: 'EXACT_INPUT',
-    slippageTolerance: BORROW_SLIPPAGE_BPS,
-  },
-  originChain: origin.chain,
-  originToken: {
-    contractAddress: origin.contractAddress,
-    decimals: origin.decimals,
-  },
-  // The wallet holding the token sends the deposit.
-  depositViaWallet: true,
+  }),
 });

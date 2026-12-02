@@ -6,8 +6,8 @@ info:
     Backend replacement for every Aave V3 interaction the Borrow app makes from
     the browser today: market reads (reserves, oracle prices, rates, caps,
     liquidity), a user's live on-chain balances, the positions list (now
-    vaults.fyi), and the borrow / repay / withdraw recipes built from the
-    pinned hosted Intents Connect actions.
+    vaults.fyi), and the borrow / repay / withdraw / supply (Add collateral)
+    recipes built from the pinned hosted Intents Connect actions.
 
     Conventions:
     - uint256 values (atomic amounts, oracle prices, block numbers) are decimal
@@ -30,7 +30,8 @@ info:
       whose five keys are fixed by the Intents Connect API.
 
     Shared constants: the intents an execution is filed under
-    (`aave_borrow`, `aave_repay`, `aave_withdraw`; schema `Intent`) are a
+    (`aave_borrow`, `aave_repay`, `aave_withdraw`, `aave_supply`; schema
+    `Intent`) are a
     contract, not only a response field. The client finds in-flight
     executions by them after a reload, before any recipe is fetched, so they
     never change without a client release.
@@ -46,7 +47,8 @@ tags:
     description: The My positions list (replaces the vaults.fyi reader).
   - name: Recipes
     description: |
-      Borrow, repay and withdraw steps from the pinned hosted actions.
+      Borrow, repay, withdraw and supply (Add collateral) steps from the
+      pinned hosted actions.
 
       **Under discussion: this may stay client-side.** It does not talk to
       Aave; it resolves hosted Intents Connect actions. Today the browser
@@ -282,12 +284,13 @@ paths:
     post:
       tags: [Recipes]
       operationId: resolveRecipe
-      summary: Resolve a borrow, repay or withdraw into its steps
+      summary: Resolve a borrow, repay, withdraw or supply into its steps
       description: |
         Replaces the hosted-action call inside `borrowRecipe` /
-        `repayRecipe` / `withdrawRecipe` (`resolveAction`). The backend maps
-        the reserves to the action's inputs and resolves the pinned hosted
-        action; the answer is the action service's own resolution, unchanged.
+        `repayRecipe` / `withdrawRecipe` / `supplyRecipe` (`resolveAction`).
+        The backend maps the reserves to the action's inputs and resolves the
+        pinned hosted action; the answer is the action service's own
+        resolution, unchanged.
 
         The recipe itself (id, intent, title, flow, destination) stays
         client-side: plan builders create it synchronously, and it is built
@@ -317,6 +320,8 @@ paths:
         | borrow, steps-only | `aave-v3-borrow` | as bridge-in, but `amount` = `ctx.amount` and no `originAsset` |
         | repay, bridge-in | `aave-v3-repay` | `chain`, `debtAsset`, `originAsset`, `amount` = `params.amount`, `swapType` = `EXACT_OUTPUT` |
         | repay, steps-only | `aave-v3-repay` | `chain`, `debtAsset`, `amount` = `ctx.amount` |
+        | supply, bridge-in | `aave-v3-supply` | `chain`, `collateral`, `originAsset`, `amount` = `params.amount`, `swapType` = `EXACT_INPUT` |
+        | supply, steps-only | `aave-v3-supply` | `chain`, `collateral`, `amount` = `ctx.amount` |
         | withdraw | `aave-v3-withdraw` | `chain`, `collateral`, `amount` = `ctx.amount`, `destinationAsset`, `recipient`, `payoutStep` = `false` (the runner appends its own payout; `true` would pay out twice) |
 
         **Errors from the action service** are mapped so the client's
@@ -477,7 +482,7 @@ components:
 
     Intent:
       type: string
-      enum: [aave_borrow, aave_repay, aave_withdraw]
+      enum: [aave_borrow, aave_repay, aave_withdraw, aave_supply]
       description: |
         What an execution is filed under (`metadata.intent`). A shared
         constant: the client looks up in-flight executions by it after a
@@ -499,8 +504,8 @@ components:
             The pin the backend holds for each action, for information only:
             the client never sends these back (it sends its bundled pins).
             Read before the user acts, comparing each with the client's
-            bundled pin (today's `adapter.repayRecipe` / `withdrawRecipe`
-            presence check):
+            bundled pin (today's `adapter.repayRecipe` / `withdrawRecipe` /
+            `supplyRecipe` presence check):
 
             - both set and equal: available;
             - backend `null`, or client has none: unavailable, the loan shows
@@ -508,11 +513,14 @@ components:
             - both set but different: the action changed; the client shows
               its "paused until Borrow is updated" state
               (`ACTION_CHANGED_MESSAGE`).
-          required: [borrow, repay, withdraw]
+          required: [borrow, repay, withdraw, supply]
           properties:
             borrow: { $ref: '#/components/schemas/OptionalActionPin' }
             repay: { $ref: '#/components/schemas/OptionalActionPin' }
             withdraw: { $ref: '#/components/schemas/OptionalActionPin' }
+            supply:
+              $ref: '#/components/schemas/OptionalActionPin'
+              description: Add collateral (`aave-v3-supply`); `null` until published.
 
     OptionalActionPin:
       description: |
@@ -894,6 +902,19 @@ components:
         marketId: { $ref: '#/components/schemas/MarketId' }
         collateral: { $ref: '#/components/schemas/CollateralRef' }
 
+    SupplySelector:
+      type: object
+      required: [kind, marketId, collateral, flow]
+      additionalProperties: false
+      properties:
+        kind: { type: string, const: supply }
+        marketId: { $ref: '#/components/schemas/MarketId' }
+        collateral: { $ref: '#/components/schemas/CollateralRef' }
+        flow:
+          type: string
+          enum: [bridge-in, steps-only]
+          description: '`steps-only` supplies collateral already at the intermediary (an Add collateral whose supply step failed).'
+
     ActionPin:
       type: object
       description: |
@@ -976,6 +997,24 @@ components:
       additionalProperties: false
       properties: {}
 
+    SupplyBridgeInParams:
+      type: object
+      required: [originAsset, amount]
+      additionalProperties: false
+      properties:
+        originAsset:
+          type: string
+          description: The asset the user pays with, as in the plan's quote.
+        amount:
+          $ref: '#/components/schemas/Atomic'
+          description: What the user pays (`EXACT_INPUT`), in the origin token's atomic units.
+
+    SupplyStepsOnlyParams:
+      type: object
+      description: Steps-only supplies spend what waits at the intermediary (`ctx.amount`).
+      additionalProperties: false
+      properties: {}
+
     WithdrawParams:
       type: object
       required: [recipient, destinationAsset]
@@ -1042,6 +1081,30 @@ components:
                 - properties: { flow: { const: steps-only } }
             ctx: { $ref: '#/components/schemas/LiteralContext' }
             params: { $ref: '#/components/schemas/RepayStepsOnlyParams' }
+        - title: Supply, bridge-in
+          type: object
+          required: [action, selector, ctx, params]
+          additionalProperties: false
+          properties:
+            action: { $ref: '#/components/schemas/ActionPin' }
+            selector:
+              allOf:
+                - $ref: '#/components/schemas/SupplySelector'
+                - properties: { flow: { const: bridge-in } }
+            ctx: { $ref: '#/components/schemas/BridgeInContext' }
+            params: { $ref: '#/components/schemas/SupplyBridgeInParams' }
+        - title: Supply, steps-only
+          type: object
+          required: [action, selector, ctx, params]
+          additionalProperties: false
+          properties:
+            action: { $ref: '#/components/schemas/ActionPin' }
+            selector:
+              allOf:
+                - $ref: '#/components/schemas/SupplySelector'
+                - properties: { flow: { const: steps-only } }
+            ctx: { $ref: '#/components/schemas/LiteralContext' }
+            params: { $ref: '#/components/schemas/SupplyStepsOnlyParams' }
         - title: Withdraw
           type: object
           required: [action, selector, ctx, params]

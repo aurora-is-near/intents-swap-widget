@@ -9,6 +9,8 @@ type TokenFiltersProps = {
   chains: readonly string[];
   value: FilterValue;
   onChange: (value: FilterValue) => void;
+  /** The All / ETH / BTC row; off leaves the chains alone (Repay with). */
+  groups?: boolean;
 };
 
 /** A chip's leading icon: 16px, round, decorative (the label names it). */
@@ -29,25 +31,33 @@ function ChipIcon({ src }: { src: string }) {
  * The picker's two chip rows (lines 232–241): groups, 8px above the chains,
  * each wrapping with a 6px gap. The ETH and BTC chips and the chain chips
  * lead with an icon; a chain without one, and "All chains", keep the dot. The
- * Supply picker's only: the Borrow picker lists its assets without chips.
+ * Supply and Repay with pickers': the Borrow picker lists its assets without
+ * chips.
  */
-export function TokenFilters({ chains, value, onChange }: TokenFiltersProps) {
+export function TokenFilters({
+  chains,
+  value,
+  onChange,
+  groups = true,
+}: TokenFiltersProps) {
   return (
     <>
-      <div
-        aria-label="Token group"
-        className="mb-2 flex flex-wrap gap-1.5"
-        role="group">
-        {GROUPS.map(({ id, label, icon }) => (
-          <Chip
-            key={id}
-            pressed={value.group === id}
-            onClick={() => onChange({ ...value, group: id })}>
-            {icon ? <ChipIcon src={icon} /> : null}
-            {label}
-          </Chip>
-        ))}
-      </div>
+      {groups ? (
+        <div
+          aria-label="Token group"
+          className="mb-2 flex flex-wrap gap-1.5"
+          role="group">
+          {GROUPS.map(({ id, label, icon }) => (
+            <Chip
+              key={id}
+              pressed={value.group === id}
+              onClick={() => onChange({ ...value, group: id })}>
+              {icon ? <ChipIcon src={icon} /> : null}
+              {label}
+            </Chip>
+          ))}
+        </div>
+      ) : null}
       <div aria-label="Chain" className="flex flex-wrap gap-1.5" role="group">
         {[ALL, ...chains].map((slug) => {
           const chain = slug === ALL ? undefined : chainOf(slug);

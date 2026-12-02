@@ -12,6 +12,7 @@ import {
 } from '@/tests/fakePositions';
 
 import { PositionsView } from '../PositionsView';
+import type { PositionManagement } from '../../../hooks/usePositionManagement';
 
 const wallet = vi.hoisted(() => ({
   address: undefined as string | undefined,
@@ -261,6 +262,111 @@ describe('PositionsView', () => {
 
     expect(row?.children).toHaveLength(2);
     expect(row?.lastElementChild).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  describe('with Repay and Withdraw', () => {
+    const manage = (
+      overrides: Partial<PositionManagement> = {},
+    ): PositionManagement => ({
+      panel: (_position, requests) => (
+        <section
+          aria-label="Manage position"
+          data-add-request={requests.add}
+          data-request={requests.repay}
+        />
+      ),
+      repaidCard: () => undefined,
+      canRepay: () => true,
+      canAddCollateral: () => false,
+      withdrawnCard: () => undefined,
+      dialogs: null,
+      ...overrides,
+    });
+
+    it('puts the panel beside the loan instead of the placeholder', () => {
+      view({ positions: [fakeLoan()], manage: manage() });
+
+      expect(
+        screen.getByRole('region', { name: 'Manage position' }),
+      ).toBeVisible();
+    });
+
+    it('keeps the placeholder while the panel can’t be shown', () => {
+      view({
+        positions: [fakeLoan()],
+        manage: manage({ panel: () => undefined }),
+      });
+
+      const row = screen.getByRole('region').parentElement;
+
+      expect(row?.lastElementChild).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    it('sends "Repay part" to the panel; Add collateral stays disabled', async () => {
+      view({ positions: [atRisk], manage: manage() });
+
+      const alert = screen.getByRole('alert');
+
+      expect(
+        within(alert).getByRole('button', { name: 'Add collateral' }),
+      ).toBeDisabled();
+
+      await userEvent.click(
+        within(alert).getByRole('button', { name: 'Repay part' }),
+      );
+
+      expect(
+        screen.getByRole('region', { name: 'Manage position' }),
+      ).toHaveAttribute('data-request', '1');
+    });
+
+    it('sends the banner’s "Add collateral" to the panel when it can add', async () => {
+      view({
+        positions: [atRisk],
+        manage: manage({ canAddCollateral: () => true }),
+      });
+
+      await userEvent.click(
+        within(screen.getByRole('alert')).getByRole('button', {
+          name: 'Add collateral',
+        }),
+      );
+
+      expect(
+        screen.getByRole('region', { name: 'Manage position' }),
+      ).toHaveAttribute('data-add-request', '1');
+    });
+
+    it('shows "Loan repaid" alone in place of a repaid loan’s card', () => {
+      view({
+        positions: [fakeRepaidLoan()],
+        manage: manage({
+          repaidCard: () => <section aria-label="Loan repaid" />,
+        }),
+      });
+
+      expect(screen.getAllByRole('region')).toHaveLength(1);
+      expect(screen.getByRole('region', { name: 'Loan repaid' })).toBeVisible();
+    });
+
+    it('shows "Collateral withdrawn" for a loan just closed, above the rest', () => {
+      const other = fakeLoan({ ...ARB_MARKET });
+
+      view({
+        positions: [other],
+        selectedId: 'base:closed:0xaa',
+        manage: manage({
+          withdrawnCard: (id) =>
+            id === 'base:closed:0xaa' ? (
+              <section aria-label="Collateral withdrawn" />
+            ) : undefined,
+        }),
+      });
+
+      expect(
+        screen.getByRole('region', { name: 'Collateral withdrawn' }),
+      ).toBeVisible();
+    });
   });
 
   it('shows a repaid loan in the same card, with no debt and no actions', () => {

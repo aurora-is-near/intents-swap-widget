@@ -28,3 +28,13 @@ export const largestReserve = (
 
   return asset ? { asset, more: assets.length - 1 } : undefined;
 };
+
+/**
+ * A loan's only reserve by the symbol My positions shows it with: the native
+ * token for a wrapped-native reserve. The market's symbol when the loan's
+ * read no longer lists it.
+ */
+export const shownSymbol = (
+  assets: readonly Pick<PositionAsset, 'symbol'>[],
+  reserve: { symbol: string },
+): string => assets[0]?.symbol ?? reserve.symbol;

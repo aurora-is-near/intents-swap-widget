@@ -178,6 +178,20 @@ describe('transition: the wallet lock', () => {
     expect(state).toMatchObject({ kind: 'error', error: 'busy' });
   });
 
+  it('is busy for a repayment on its way, never showing it as a borrow', () => {
+    const repaying = {
+      ...open('DEPOSIT_PROCESSING', true),
+      metadata: { intent: 'aave_repay', title: 'Repay USDC on Aave Base' },
+    };
+
+    const { state, effects } = step(checking('quote'), listed(repaying));
+
+    expect(state).toMatchObject({ kind: 'error', error: 'busy' });
+    expect(effects).not.toContainEqual(
+      expect.objectContaining({ type: 'notifyPrevious' }),
+    );
+  });
+
   it('quotes over an abandoned one, and cancels it only at Confirm', () => {
     const abandoned = open('DEPOSIT_PENDING', false);
 
@@ -558,6 +572,25 @@ describe('transition: other failures', () => {
       kind: 'checking',
       then: { kind: 'quote', runAfter: false },
     });
+  });
+
+  it('confirms again on retry after a refresh whose quote failed', () => {
+    const { state } = steps(signing(), [
+      {
+        type: 'RUN_FAILED',
+        attempt: 1,
+        error: new GuardError('QUOTE_MOVED', 'moved'),
+      },
+      { type: 'REFRESH' },
+      { type: 'OPEN_LISTED', attempt: 2, open: undefined, known: undefined },
+      { type: 'QUOTE_FAILED', attempt: 2, error: new Error('offline') },
+      { type: 'RETRY' },
+      { type: 'OPEN_LISTED', attempt: 3, open: undefined, known: undefined },
+      { type: 'QUOTED', attempt: 3, preview: BRIDGE, figures: FIGURES },
+    ]);
+
+    // Its figures were never shown, so nothing runs yet.
+    expect(state).toMatchObject({ kind: 'confirm', run: { attempt: 3 } });
   });
 });
 

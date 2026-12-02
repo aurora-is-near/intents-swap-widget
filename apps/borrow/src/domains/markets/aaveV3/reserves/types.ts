@@ -13,6 +13,11 @@ export type AaveReserves = {
   baseCurrencyUnit: bigint;
   collateral: AaveCollateralReserve[];
   borrowable: AaveBorrowReserve[];
+  /** Closed to new loans, open to repay and withdraw (`MarketSnapshot.closed`). */
+  closed: {
+    collateral: AaveCollateralReserve[];
+    borrowable: AaveBorrowReserve[];
+  };
 };
 
 export type ReadAaveReservesOptions = {

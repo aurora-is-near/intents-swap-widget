@@ -98,20 +98,22 @@ const readReserveFields = (
 type ReserveFields = ReturnType<typeof readReserveFields>;
 
 /**
- * The reserve as collateral: usable as collateral, LTV above 0 and no debt
- * ceiling (isolation mode is excluded); `undefined` otherwise. `unit` is one
- * whole token, atomic.
+ * Whether a new loan can use the reserve as collateral: not frozen, usable as
+ * collateral, LTV above 0 and no debt ceiling (isolation mode is excluded).
  */
+const opensAsCollateral = (fields: ReserveFields): boolean =>
+  !fields.isFrozen &&
+  fields.usageAsCollateralEnabled &&
+  fields.ltv > 0n &&
+  fields.debtCeiling === 0n;
+
+/** The reserve as collateral. `unit` is one whole token, atomic. */
 const collateralOf = (
   fields: ReserveFields,
   asset: ReserveAsset,
   unit: bigint,
-): AaveCollateralReserve | undefined => {
-  const { ltv, debtCeiling, supplyCap, totalAToken } = fields;
-
-  if (!fields.usageAsCollateralEnabled || ltv <= 0n || debtCeiling !== 0n) {
-    return undefined;
-  }
+): AaveCollateralReserve => {
+  const { ltv, supplyCap, totalAToken } = fields;
 
   const reserve: AaveCollateralReserve = {
     ...asset,
@@ -124,20 +126,17 @@ const collateralOf = (
     : reserve;
 };
 
-/**
- * The reserve as a borrow, when borrowing is enabled; `undefined` otherwise.
- * `unit` is one whole token, atomic.
- */
+/** Whether a new loan can borrow the reserve. */
+const opensAsBorrow = (fields: ReserveFields): boolean =>
+  !fields.isFrozen && fields.borrowingEnabled;
+
+/** The reserve as a borrow. `unit` is one whole token, atomic. */
 const borrowableOf = (
   fields: ReserveFields,
   asset: ReserveAsset,
   unit: bigint,
-): AaveBorrowReserve | undefined => {
+): AaveBorrowReserve => {
   const { borrowCap, totalDebt, decimals, virtualBalance } = fields;
-
-  if (!fields.borrowingEnabled) {
-    return undefined;
-  }
 
   const reserve: AaveBorrowReserve = {
     ...asset,
@@ -167,6 +166,8 @@ const borrowableOf = (
  *   cap marks it `unavailable` (`cap-reached`).
  * - Borrowable: active, not frozen, not paused, borrowing enabled. A reached
  *   borrow cap marks it `unavailable` (`cap-reached`).
+ * - Closed: active and not paused, but not one of the above. Aave still takes
+ *   repays and withdraws there (a pause stops those too).
  *
  * Whether the borrow action covers a reserve (`coming-soon`) is marked later,
  * by `markCoverage`, once the 1Click intersection knows which reserve is
@@ -250,6 +251,7 @@ export const readAaveReserves = async (
 
   const collateral: AaveCollateralReserve[] = [];
   const borrowable: AaveBorrowReserve[] = [];
+  const closed: AaveReserves['closed'] = { collateral: [], borrowable: [] };
 
   reserves.forEach((reserve, index) => {
     const name = reserveName(reserve);
@@ -258,13 +260,17 @@ export const readAaveReserves = async (
 
     const fields = readReserveFields(reads, prices, index, fail);
 
-    if (!fields.isActive || fields.isFrozen || fields.paused) {
+    if (!fields.isActive || fields.paused) {
       return;
     }
 
+    const opensCollateral = opensAsCollateral(fields);
+    const opensBorrow = opensAsBorrow(fields);
+
     // Aave's oracle reverts rather than pricing a listed asset at 0, so a zero
-    // is a broken read: it must not reach the screen as "$0".
-    if (fields.priceBase <= 0n) {
+    // is a broken read: it must not reach the screen as "$0". A closed
+    // reserve's price is never shown.
+    if ((opensCollateral || opensBorrow) && fields.priceBase <= 0n) {
       throw fail('oracle price')();
     }
 
@@ -276,17 +282,13 @@ export const readAaveReserves = async (
       priceBase: fields.priceBase,
     };
 
-    const asCollateral = collateralOf(fields, asset, unit);
-    const asBorrow = borrowableOf(fields, asset, unit);
-
-    if (asCollateral) {
-      collateral.push(asCollateral);
-    }
-
-    if (asBorrow) {
-      borrowable.push(asBorrow);
-    }
+    (opensCollateral ? collateral : closed.collateral).push(
+      collateralOf(fields, asset, unit),
+    );
+    (opensBorrow ? borrowable : closed.borrowable).push(
+      borrowableOf(fields, asset, unit),
+    );
   });
 
-  return { baseCurrencyUnit, collateral, borrowable };
+  return { baseCurrencyUnit, collateral, borrowable, closed };
 };

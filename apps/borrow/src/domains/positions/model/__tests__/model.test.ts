@@ -1,3 +1,4 @@
+import { parseUnits } from 'viem';
 import { describe, expect, it } from 'vitest';
 
 import { liquidationPriceOf } from '../liquidationPrice';
@@ -17,6 +18,8 @@ const asset = (
   address: symbol.toLowerCase(),
   symbol,
   amount,
+  decimals: 18,
+  atomic: parseUnits(String(amount), 18),
   usd,
 });
 

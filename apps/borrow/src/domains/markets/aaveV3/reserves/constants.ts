@@ -11,6 +11,7 @@ export const DATA_PROVIDER_ABI = parseAbi([
   'function getTotalDebt(address asset) view returns (uint256)',
   'function getVirtualUnderlyingBalance(address asset) view returns (uint256)',
   'function getDebtCeiling(address asset) view returns (uint256)',
+  'function getUserReserveData(address asset, address user) view returns (uint256 currentATokenBalance, uint256 currentStableDebt, uint256 currentVariableDebt, uint256 principalStableDebt, uint256 scaledVariableDebt, uint256 stableBorrowRate, uint256 liquidityRate, uint40 stableRateLastUpdated, bool usageAsCollateralEnabled)',
 ]);
 
 // IAaveOracle and IPriceOracleGetter, aave-v3-origin.

@@ -104,16 +104,20 @@ export const routeQuoteRequest = ({
   amount,
   refundTo,
   now,
+  swapType = 'EXACT_INPUT',
 }: {
   origin: Pick<FundingAsset, 'assetId'>;
   destinationAssetId: string;
+  /** Origin units for `EXACT_INPUT`, destination units for `EXACT_OUTPUT`. */
   amount: bigint;
   /** The connected wallet, on the origin chain. */
   refundTo: string;
   now: number;
+  /** `EXACT_OUTPUT` asks what delivering `amount` costs (a repay). */
+  swapType?: 'EXACT_INPUT' | 'EXACT_OUTPUT';
 }): SwapQuoteRequest => ({
   dry: true,
-  swapType: 'EXACT_INPUT',
+  swapType,
   // As the borrow's own quote (`buildBorrowPlan`).
   slippageTolerance: BORROW_SLIPPAGE_BPS,
   // Native NEAR is quoted as wNEAR, as the borrow's own quote does.

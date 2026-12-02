@@ -15,6 +15,7 @@
     },
     "packages/ui-kit": {
       "ignore": [".storybook/vite.config.ts"],
+      "paths": { "@/*": ["../../apps/borrow/src/*"] },
       "ignoreDependencies": [
         "@fontsource/schibsted-grotesk",
         "react",
