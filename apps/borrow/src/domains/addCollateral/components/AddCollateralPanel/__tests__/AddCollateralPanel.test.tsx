@@ -77,6 +77,8 @@ describe('AddCollateralPanel', () => {
     expect(
       screen.getByRole('button', { name: 'Enter an amount' }),
     ).toBeDisabled();
+    expect(screen.getByText('0 WETH')).toBeVisible();
+    expect(screen.getByText('≈ $0 of collateral')).toBeVisible();
 
     await userEvent.type(amountField(), '1');
 
