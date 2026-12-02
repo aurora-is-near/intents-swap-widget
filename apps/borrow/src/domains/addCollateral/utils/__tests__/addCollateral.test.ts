@@ -145,13 +145,30 @@ describe('quoteAddCollateral', () => {
     expect(preview).toHaveBeenCalledTimes(1);
     expect(figures).toMatchObject({
       pay: { amount: 3_000_000_000n, symbol: 'USDC', usd: 3000 },
-      added: { amount: 990_000_000_000_000_000n, decimals: 18, symbol: 'WETH' },
+      // 0.99 less 0.5%, and 20% of the 0.01 fee.
+      added: { amount: 983_050_000_000_000_000n, decimals: 18, symbol: 'WETH' },
       conversion: true,
     });
-    // $3,000 + 0.99 × $3,000 of collateral against $1,200.
-    expect(figures.added.usd).toBeCloseTo(2970);
-    expect(figures.ltv).toBeCloseTo(1200 / 5970);
-    expect(figures.health).toBeCloseTo(0.83 / (1200 / 5970));
+    // $3,000 + 0.98305 × $3,000 of collateral against $1,200.
+    expect(figures.added.usd).toBeCloseTo(2949.15);
+    expect(figures.ltv).toBeCloseTo(1200 / 5949.15);
+    expect(figures.health).toBeCloseTo(0.83 / (1200 / 5949.15));
+  });
+
+  it('refuses a real execution that adds less than promised', async () => {
+    const { preview, figures } = await quoteAddCollateral(
+      input(),
+      previewing(),
+    );
+
+    const validate = (minAmountOut: bigint, networkFee?: string) => () =>
+      preview.plan.validateExecution?.(
+        dryExecution({ minAmountOut: minAmountOut.toString() }, { networkFee }),
+      );
+
+    expect(validate(figures.added.amount, '1')).not.toThrow();
+    expect(validate(figures.added.amount - 1n, '1')).toThrow(ManageError);
+    expect(validate(figures.added.amount)).toThrow(ManageError);
   });
 
   it('marks no conversion when paying with the collateral itself', async () => {
@@ -297,9 +314,9 @@ describe('classifyAddCollateralError', () => {
     );
   });
 
-  it('closes on its own states, and retries a missing gas top-up', () => {
+  it('closes on its own states, and on missing gas', () => {
     expect(addCollateralRecoveryAction('ownerMismatch')).toBe('close');
     expect(addCollateralRecoveryAction('conversionLiquidity')).toBe('close');
-    expect(addCollateralRecoveryAction('noGas')).toBe('retry');
+    expect(addCollateralRecoveryAction('noGas')).toBe('close');
   });
 });

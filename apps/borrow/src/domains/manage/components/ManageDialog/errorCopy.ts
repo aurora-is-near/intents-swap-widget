@@ -54,15 +54,15 @@ export const commonErrorCopy = (
     case 'walletDisconnected':
       return {
         title: 'Wallet disconnected',
-        text: 'Your wallet disconnected before the request was signed. Nothing was sent. Reconnect and try again.',
+        text: 'Your wallet disconnected before we could confirm the request. It may still be on its way. Reconnect and check it before sending again.',
         button: 'Close',
         tone: 'error',
       };
     case 'noGas':
       return {
         title: 'Not enough gas for the network fee',
-        text: `Your wallet doesn’t have enough of ${chainName}’s gas token to cover the network fee. Add some and try again.`,
-        button: 'Try again',
+        text: `Your wallet doesn’t have enough of ${chainName}’s gas token to cover the network fee. Add some, then start again.`,
+        button: 'Close',
         tone: 'error',
       };
     case 'quoteMoved':
@@ -98,7 +98,7 @@ export const commonErrorCopy = (
     case 'unknown':
       return {
         title: 'Something went wrong',
-        text: 'The request didn’t go through. Your funds are safe; anything that was sent is returned automatically. Try again in a moment.',
+        text: 'We couldn’t confirm whether the request went through. Check your wallet and your positions before you try again, so you don’t pay twice.',
         button: 'Close',
         tone: 'error',
       };

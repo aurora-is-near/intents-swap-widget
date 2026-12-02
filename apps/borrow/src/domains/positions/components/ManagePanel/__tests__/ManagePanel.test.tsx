@@ -61,6 +61,22 @@ describe('ManagePanel', () => {
     );
   });
 
+  it('falls back to Repay when the Add collateral panel goes away', async () => {
+    const { rerender } = render(
+      <ManagePanel
+        addCollateral={<p>Add content</p>}
+        repay={<p>Repay content</p>}
+        requests={requests}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Add collateral' }));
+
+    rerender(<ManagePanel repay={<p>Repay content</p>} requests={requests} />);
+
+    expect(screen.getByText('Repay content')).toBeVisible();
+  });
+
   it('ignores requests made before it was shown', () => {
     render(
       <ManagePanel

@@ -25,7 +25,7 @@ export function WithdrawnCard({
         Collateral withdrawn
       </h2>
       <p className="m-0 mt-2 mb-5.5 text-16 text-mut">
-        {amountLabel} sent to {recipientLabel}.
+        {amountLabel}, less the network fee, sent to {recipientLabel}.
       </p>
       <Button className="w-auto px-6.5 py-3.5 text-17" onClick={onNewLoan}>
         Start a new loan

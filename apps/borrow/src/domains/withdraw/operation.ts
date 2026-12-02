@@ -11,7 +11,11 @@ import { prepareWithdraw } from './utils/prepare';
 import type { WithdrawFigures, WithdrawInput } from './utils/prepare';
 
 /** The `ManageError` reasons a withdraw has its own state for. */
-const WITHDRAW_REASONS = ['debtRemaining', 'nothingSupplied'] as const;
+const WITHDRAW_REASONS = [
+  'debtRemaining',
+  'nothingSupplied',
+  'ownerMismatch',
+] as const;
 
 /** The withdraw error states: the shared ones and its own pre-checks. */
 export type WithdrawErrorKind =
@@ -39,7 +43,9 @@ export const withdrawOperation: ManageOperation<
   classify: (error, status) => classifyCommon(error, status, WITHDRAW_REASONS),
   statusStep: (status) => STATUS_STEP[status],
   recoveryOf: (kind) =>
-    kind === 'debtRemaining' || kind === 'nothingSupplied'
+    kind === 'debtRemaining' ||
+    kind === 'nothingSupplied' ||
+    kind === 'ownerMismatch'
       ? 'close'
       : commonRecoveryAction(kind),
   quote: async (input) => {

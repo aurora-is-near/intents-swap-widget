@@ -82,7 +82,7 @@ export function ManagePanel({
     // Line 436: flex 1 1 400px, max-width 520px.
     <Card className="max-w-130 min-w-0 flex-[1_1_400px]">
       <Tabs
-        value={tab}
+        value={addCollateral ? tab : 'repay'}
         onValueChange={(next) => setTab(next as 'repay' | 'add')}>
         {/* Line 439: 8px apart, 6px below. */}
         <TabsList aria-label="Manage position" className="mb-1.5">

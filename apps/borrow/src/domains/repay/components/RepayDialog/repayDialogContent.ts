@@ -101,6 +101,10 @@ export const repayDialogContent = (
         'You pay',
         `${formatAtomic(figures.pay.amount, figures.pay.decimals)} ${figures.pay.symbol}`,
       ],
+      [
+        'You pay (at most)',
+        `${formatAtomic(figures.pay.max, figures.pay.decimals)} ${figures.pay.symbol}`,
+      ],
       ['Applied to debt', applied!],
       ['New LTV', figures.full ? 'No debt' : formatLtv(figures.ltv)],
       ['New health', formatHealth(figures.health)],

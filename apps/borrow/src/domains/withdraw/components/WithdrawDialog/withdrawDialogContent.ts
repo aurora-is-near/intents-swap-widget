@@ -21,7 +21,7 @@ export type WithdrawDialogContext = {
  * The withdraw modal's words (Web-Position.dc.html's modal config, lines
  * 1470–1474): the amount, where from and to whom, the three steps, and the
  * done text. The service's fee comes out of the collateral it releases, so
- * the amount row says "up to".
+ * the payout is always named as less that fee.
  */
 export const withdrawDialogContent = (
   figures: WithdrawFigures | undefined,
@@ -47,12 +47,12 @@ export const withdrawDialogContent = (
     steps: [
       'Sign in your wallet',
       `Withdraw ${amount} from ${marketName}`,
-      `Send ${amount} to ${to}`,
+      `Send ${amount}, less the network fee, to ${to}`,
     ],
     workingNote: `Withdrawing your collateral from ${marketName} and sending it on. Nothing to do but wait.`,
     done: {
       title: 'Collateral withdrawn',
-      text: `${amount} is on its way to ${recipientLabel}.`,
+      text: `${amount}, less the network fee, is on its way to ${recipientLabel}.`,
       button: 'Done',
     },
     errorCopy: (kind) => {
@@ -68,6 +68,13 @@ export const withdrawDialogContent = (
           return {
             title: 'Nothing left to withdraw',
             text: 'No collateral is supplied in this market any more. It may have been withdrawn already.',
+            button: 'Close',
+            tone: 'error',
+          };
+        case 'ownerMismatch':
+          return {
+            title: 'This wallet doesn’t hold the loan',
+            text: 'Connect the wallet that opened this loan and try again. Nothing was sent.',
             button: 'Close',
             tone: 'error',
           };

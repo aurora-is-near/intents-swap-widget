@@ -30,6 +30,22 @@ export const projectedRisk = (
   return { ltv, health };
 };
 
+/**
+ * `atomic` of the loan's debt in dollars, at the price the loan's read gives
+ * one token; `undefined` when it has none.
+ */
+export const debtUsdOf = (
+  position: Pick<LoanPosition, 'debt'>,
+  atomic: bigint,
+  decimals: number,
+): number | undefined => {
+  const [asset] = position.debt;
+
+  return asset && asset.usd !== null && asset.amount > 0
+    ? (Number(atomic) / 10 ** decimals) * (asset.usd / asset.amount)
+    : undefined;
+};
+
 /** The share of the debt in dollars, as the panel shows "≈ $…". */
 export const repayUsd = (
   position: Pick<LoanPosition, 'debtUsd'>,

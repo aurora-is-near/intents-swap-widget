@@ -54,7 +54,10 @@ export const classifyCommon = <Own extends ManageErrorReason = never>(
     : kind;
 };
 
-/** What each shared error state's button does. */
+/**
+ * What each shared error state's button does. `noGas` closes: a retry would
+ * reuse the balances read before the top-up.
+ */
 export const commonRecoveryAction = (
   kind: ManageCommonErrorKind,
 ): ManageRecoveryAction => {
@@ -62,11 +65,11 @@ export const commonRecoveryAction = (
     case 'rejected':
     case 'depositRejected':
     case 'cancelDeclined':
-    case 'noGas':
       return 'retry';
     case 'quoteMoved':
       return 'refresh';
     case 'busy':
+    case 'noGas':
     case 'walletDisconnected':
     case 'delayed':
     case 'operationFailed':

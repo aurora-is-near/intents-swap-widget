@@ -1,7 +1,9 @@
 import type { Address } from 'viem';
+import type { Execution } from '@aurora-is-near/intents-connect';
 
 import { checkOriginGas } from '@/domains/borrow/utils/borrowPreChecks';
 import { ManageError } from '@/domains/manage/utils/manageError';
+import { driftUp } from '@/domains/manage/utils/quoteDrift';
 import type { FundingAsset } from '@/domains/wallet/types';
 import type {
   BorrowReserve,
@@ -10,7 +12,7 @@ import type {
 } from '@/domains/markets/types';
 import type { LoanPosition } from '@/domains/positions/types';
 
-import { projectedRisk } from '../model/repayForm';
+import { debtUsdOf, projectedRisk } from '../model/repayForm';
 import { previewRepay } from './preview';
 import { repayTarget } from './sizing';
 import type { PreviewRepayPlan, RepayPreview } from './preview';
@@ -33,8 +35,14 @@ export type RepayInput = {
 
 /** The confirm dialog's figures (line 1461's rows) and what sized them. */
 export type RepayFigures = {
-  /** What the user pays. */
-  pay: { amount: bigint; decimals: number; symbol: string; usd?: number };
+  /** What the user pays, and at most once the quote moved. */
+  pay: {
+    amount: bigint;
+    max: bigint;
+    decimals: number;
+    symbol: string;
+    usd?: number;
+  };
   /** Debt applied: the target, in debt-token atomic units, and in dollars. */
   applied: { amount: bigint; usd: number };
   /** The on-chain debt when quoted. */
@@ -72,6 +80,26 @@ const readDebt = async ({
 
   return read.reserves[0]?.variableDebt ?? 0n;
 };
+
+/**
+ * Checks the real execution before the wallet signs it: the service quotes
+ * again when it creates it, so it must still repay the target, for no more
+ * than the user confirmed.
+ */
+const assertRepays =
+  ({ target, maxPay }: { target: bigint; maxPay: bigint }) =>
+  ({ quote, details }: Execution): void => {
+    if (
+      details.networkFee === undefined ||
+      BigInt(quote.minAmountOut) < target ||
+      BigInt(quote.amountIn) > maxPay
+    ) {
+      throw new ManageError(
+        'quoteMoved',
+        'The repayment moved past what was confirmed; get a new quote',
+      );
+    }
+  };
 
 /**
  * The repay's reads and dry runs: the debt read on-chain, the target sized
@@ -125,24 +153,45 @@ export const quoteRepay = async (
     );
   }
 
+  // Never more than the wallet holds.
+  const moved = driftUp(amountIn);
+  const maxPay = moved < origin.amount ? moved : origin.amount;
+
   const appliedShare = full ? 1 : Number(target) / Number(debt);
+  // From the debt just read: the loan's own figure may lag behind the chain.
+  const debtUsd =
+    debtUsdOf(position, debt, borrow.decimals) ?? position.debtUsd;
+
   const payUsd =
     quote.amountInUsd === undefined ? NaN : Number(quote.amountInUsd);
 
-  const risk = projectedRisk(position, full ? 100 : appliedShare * 100);
+  const risk = projectedRisk(
+    { ...position, debtUsd },
+    full ? 100 : appliedShare * 100,
+  );
 
   return {
-    preview: previewed,
+    preview: {
+      ...previewed,
+      preview: {
+        ...previewed.preview,
+        plan: {
+          ...previewed.preview.plan,
+          validateExecution: assertRepays({ target, maxPay }),
+        },
+      },
+    },
     figures: {
       pay: {
         amount: amountIn,
+        max: maxPay,
         decimals: origin.decimals,
         symbol: origin.symbol,
         ...(Number.isFinite(payUsd) && { usd: payUsd }),
       },
       applied: {
         amount: full ? debt : target,
-        usd: position.debtUsd * appliedShare,
+        usd: debtUsd * appliedShare,
       },
       debt,
       target,
@@ -174,7 +223,8 @@ export const precheckRepay = async (
     throw new ManageError(
       'debtChanged',
       'The debt grew past the quoted payoff',
-      (input.position.debtUsd * Number(debt)) / Number(figures.debt),
+      debtUsdOf(input.position, debt, input.borrow.decimals) ??
+        (input.position.debtUsd * Number(debt)) / Number(figures.debt),
     );
   }
 };

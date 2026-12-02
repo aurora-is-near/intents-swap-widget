@@ -1,10 +1,12 @@
 import type {
+  Execution,
   ExecutionPlan,
   ExecutionPreview,
 } from '@aurora-is-near/intents-connect';
 
 import { checkOriginGas } from '@/domains/borrow/utils/borrowPreChecks';
 import { ManageError } from '@/domains/manage/utils/manageError';
+import { driftDown } from '@/domains/manage/utils/quoteDrift';
 import { shownSymbol } from '@/domains/positions/model/reserves';
 import type { FundingAsset } from '@/domains/wallet/types';
 import type {
@@ -47,8 +49,8 @@ export type AddCollateralFigures = {
   /** What the user pays. */
   pay: { amount: bigint; decimals: number; symbol: string; usd?: number };
   /**
-   * The least collateral supplied (`quote.minAmountOut`, net of the
-   * service's fee): what `{MIN_AMOUNT_OUT}` resolves to.
+   * The least collateral supplied (`promisedAmount`). What is supplied is
+   * the real execution's `minAmountOut`, refused below this.
    */
   added: { amount: bigint; decimals: number; symbol: string; usd?: number };
   /** Paid with another token than the collateral: 1Click converts it. */
@@ -57,6 +59,39 @@ export type AddCollateralFigures = {
   ltv: number | null;
   health: number | null;
 };
+
+/** Headroom for the service's fee to grow by, in basis points (20%). */
+const FEE_HEADROOM_BPS = 2_000n;
+
+/**
+ * The collateral the dialog promises: the dry run's `minAmountOut` (net of
+ * the service's fee) less what the quote and the fee may move by until the
+ * real execution is created.
+ */
+const promisedAmount = (minAmountOut: bigint, networkFee: bigint): bigint => {
+  const promised =
+    driftDown(minAmountOut) - (networkFee * FEE_HEADROOM_BPS) / 10_000n;
+
+  return promised > 0n ? promised : 1n;
+};
+
+/**
+ * Checks the real execution before the wallet signs it: the service quotes
+ * again when it creates it, and `{MIN_AMOUNT_OUT}` is filled in from that.
+ */
+const assertAdds =
+  (promised: bigint) =>
+  ({ quote, details }: Execution): void => {
+    if (
+      details.networkFee === undefined ||
+      BigInt(quote.minAmountOut) < promised
+    ) {
+      throw new ManageError(
+        'quoteMoved',
+        'Less collateral would be added than confirmed; get a new quote',
+      );
+    }
+  };
 
 /**
  * Add collateral's checks and dry run: the wallet's balance and gas for what
@@ -109,13 +144,20 @@ export const quoteAddCollateral = async (
     );
   }
 
-  const minAmountOut = BigInt(quote.minAmountOut);
-  const addedUsd = collateralUsdOf(position, minAmountOut, collateral.decimals);
+  const added = promisedAmount(
+    BigInt(quote.minAmountOut),
+    BigInt(details.networkFee),
+  );
+
+  const addedUsd = collateralUsdOf(position, added, collateral.decimals);
   const payUsd =
     quote.amountInUsd === undefined ? NaN : Number(quote.amountInUsd);
 
   return {
-    preview: previewed,
+    preview: {
+      ...previewed,
+      plan: { ...previewed.plan, validateExecution: assertAdds(added) },
+    },
     figures: {
       pay: {
         amount: BigInt(quote.amountIn),
@@ -124,7 +166,7 @@ export const quoteAddCollateral = async (
         ...(Number.isFinite(payUsd) && { usd: payUsd }),
       },
       added: {
-        amount: minAmountOut,
+        amount: added,
         decimals: collateral.decimals,
         symbol: shownSymbol(position.collateral, collateral),
         ...(addedUsd !== undefined && { usd: addedUsd }),

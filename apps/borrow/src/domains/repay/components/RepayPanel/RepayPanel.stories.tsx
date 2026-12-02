@@ -100,7 +100,13 @@ const ROWS: FundingAsset[] = [
 ];
 
 const FIGURES: RepayFigures = {
-  pay: { amount: 600_012_000n, decimals: 6, symbol: 'USDC', usd: 600.01 },
+  pay: {
+    amount: 600_012_000n,
+    max: 603_012_060n,
+    decimals: 6,
+    symbol: 'USDC',
+    usd: 600.01,
+  },
   applied: { amount: 600_000_000n, usd: 600 },
   debt: 1_200_000_000n,
   target: 600_000_000n,

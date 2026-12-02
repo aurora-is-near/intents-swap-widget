@@ -56,9 +56,13 @@ const buildWithdrawPlan = ({
   adapter,
   market,
   collateral,
+  position,
   recipient,
   amount,
-}: Pick<WithdrawInput, 'adapter' | 'market' | 'collateral' | 'recipient'> & {
+}: Pick<
+  WithdrawInput,
+  'adapter' | 'market' | 'collateral' | 'position' | 'recipient'
+> & {
   amount: bigint;
 }): OutOperationPlan<WithdrawParams> => {
   if (!adapter.withdrawRecipe) {
@@ -77,6 +81,19 @@ const buildWithdrawPlan = ({
       slippageTolerance: WITHDRAW_SLIPPAGE_BPS,
     },
     maxNetworkFee: ((amount * MAX_FEE_BPS) / 10_000n).toString(),
+    // The runner withdraws as the wallet connected when it runs, which may
+    // have been switched since the loan was read.
+    validateExecution: ({ details }) => {
+      if (
+        details.intermediaryAddress.toLowerCase() !==
+        position.owner.toLowerCase()
+      ) {
+        throw new ManageError(
+          'ownerMismatch',
+          'This wallet does not hold the loan',
+        );
+      }
+    },
   };
 };
 

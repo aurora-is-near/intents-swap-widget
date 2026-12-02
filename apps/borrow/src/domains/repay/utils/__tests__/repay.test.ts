@@ -142,9 +142,59 @@ describe('quoteRepay', () => {
       full: false,
       conversion: false,
       applied: { amount: 600_000_000n, usd: 600 },
-      pay: { amount: 600_012_000n, symbol: 'USDC' },
+      pay: { amount: 600_012_000n, max: 603_012_060n, symbol: 'USDC' },
     });
     expect(figures.ltv).toBeCloseTo(0.2);
+  });
+
+  it('figures from the debt on-chain, not from the stale loan', async () => {
+    // My positions still says $1,200; $600 is owed.
+    const { figures } = await quoteRepay(
+      input(600_000_000n, { pct: 50 }),
+      previewing((amount) => amount - 10_000n),
+    );
+
+    expect(figures.applied.usd).toBeCloseTo(300);
+    // $300 left against $3,000.
+    expect(figures.ltv).toBeCloseTo(0.1);
+  });
+
+  it('refuses a real execution past what was confirmed', async () => {
+    const { preview, figures } = await quoteRepay(
+      input(1_200_000_000n, { pct: 50 }),
+      previewing((amount) => amount - 10_000n),
+    );
+
+    const { max } = figures.pay;
+    const { target } = figures;
+    const validate =
+      (amountIn: bigint, minAmountOut: bigint, networkFee?: string) => () =>
+        preview.preview.plan.validateExecution?.(
+          dryExecution(
+            {
+              amountIn: amountIn.toString(),
+              minAmountOut: minAmountOut.toString(),
+            },
+            { networkFee },
+          ),
+        );
+
+    expect(validate(max, target, '1')).not.toThrow();
+    expect(validate(max + 1n, target, '1')).toThrow(ManageError);
+    expect(validate(max, target - 1n, '1')).toThrow(ManageError);
+    expect(validate(max, target)).toThrow(ManageError);
+  });
+
+  it('never promises to pay more than the wallet holds', async () => {
+    const { figures } = await quoteRepay(
+      input(1_200_000_000n, {
+        pct: 50,
+        origin: { ...USDC_BASE, amount: 601_000_000n },
+      }),
+      previewing((amount) => amount - 10_000n),
+    );
+
+    expect(figures.pay.max).toBe(601_000_000n);
   });
 
   it('marks a conversion when paying with another token', async () => {
@@ -209,7 +259,7 @@ describe('quoteRepay', () => {
 
 describe('precheckRepay', () => {
   const figures = {
-    pay: { amount: 1n, decimals: 6, symbol: 'USDC' },
+    pay: { amount: 1n, max: 1n, decimals: 6, symbol: 'USDC' },
     applied: { amount: 1_000_000n, usd: 1 },
     debt: 1_000_000n,
     target: 1_000_100n,
@@ -235,7 +285,7 @@ describe('precheckRepay', () => {
 
   it('tells the dialog the payoff now, and to refresh', async () => {
     const error: unknown = await precheckRepay(
-      input(1_100_000n, { position: fakeLoan({ debtUsd: 1200 }) }),
+      input(1_320_000_000n),
       figures,
     ).catch((cause: unknown) => cause);
 
@@ -268,7 +318,7 @@ describe('classifyRepayError', () => {
     const cases: [unknown, string, string][] = [
       [new ManageError('debtChanged', ''), 'debtChanged', 'refresh'],
       [new ManageError('insufficient', ''), 'insufficient', 'close'],
-      [new ManageError('noGas', ''), 'noGas', 'retry'],
+      [new ManageError('noGas', ''), 'noGas', 'close'],
       [new ManageError('ownerMismatch', ''), 'ownerMismatch', 'close'],
       [new ManageError('quoteMoved', ''), 'quoteMoved', 'refresh'],
       [new ManageError('nothingOwed', ''), 'nothingOwed', 'close'],

@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { GuardError } from '@aurora-is-near/intents-connect';
 import type { Recipe } from '@aurora-is-near/intents-connect';
 
+import { dryExecution } from '@/tests/executionFixtures';
 import { FAKE_BASE, nativeEth } from '@/tests/fakeMarkets';
 import { fakeRepaidLoan } from '@/tests/fakePositions';
 
+import { withdrawDialogContent } from '../../components/WithdrawDialog/withdrawDialogContent';
 import { withdrawOperation } from '../../operation';
 import { prepareWithdraw } from '../prepare';
 import type { WithdrawInput } from '../prepare';
@@ -68,6 +70,38 @@ describe('prepareWithdraw', () => {
     await expect(prepareWithdraw(input(0n))).rejects.toMatchObject({
       reason: 'nothingSupplied',
     });
+  });
+
+  it('refuses a real execution run as another intermediary', async () => {
+    const { plan, figures } = await prepareWithdraw(input(1n));
+    const execution = dryExecution();
+
+    expect(() => plan.validateExecution?.(execution)).not.toThrow();
+
+    const refused = await Promise.resolve()
+      .then(() =>
+        plan.validateExecution?.({
+          ...execution,
+          details: {
+            ...execution.details,
+            intermediaryAddress: '0x00000000000000000000000000000000000000dd',
+          },
+        }),
+      )
+      .catch((cause: unknown) => cause);
+
+    const kind = withdrawOperation.classify(refused, 'CREATED');
+
+    expect(kind).toBe('ownerMismatch');
+    expect(withdrawOperation.recoveryOf(kind)).toBe('close');
+    expect(
+      withdrawDialogContent(figures, {
+        amountLabel: '1 WETH',
+        marketName: 'Aave V3',
+        chainName: 'Base',
+        recipientLabel: 'your wallet',
+      }).errorCopy(kind, refused).title,
+    ).toBe('This wallet doesn’t hold the loan');
   });
 
   it('says when the fee is too high, or the steps failed on-chain', () => {

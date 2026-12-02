@@ -5,9 +5,12 @@ export type ManageErrorReason =
   | 'noGas'
   /** The dry run has no `networkFee`: its amounts are gross. */
   | 'feeNotEstimated'
-  /** The final dry run would deliver less than the target. */
+  /**
+   * The final dry run would deliver less than the target, or the real
+   * execution is worse than what the user confirmed.
+   */
   | 'quoteMoved'
-  /** The dry run's intermediary is not the loan's owner (another wallet). */
+  /** The intermediary is not the loan's owner (another wallet). */
   | 'ownerMismatch'
   /** Repay: the loan has no debt left on-chain. */
   | 'nothingOwed'
