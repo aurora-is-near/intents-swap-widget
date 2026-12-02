@@ -129,6 +129,9 @@ export function AddCollateralPanel({
       : (collateralUsdOf(position, out, collateral.decimals) ??
         (estimate.status === 'ok' ? estimate.usd : undefined));
 
+  // Nothing typed adds nothing; "—" is for an amount not priced (yet).
+  const unpriced = amount > 0n ? '—' : '0';
+
   // The loan as it is until there is an amount to add.
   const risk =
     out === undefined ? position : projectedRiskAfterAdd(position, addedUsd);
@@ -187,12 +190,13 @@ export function AddCollateralPanel({
         <div className="text-13 text-mut2">You add</div>
         <div className="text-30 leading-1.15 font-extrabold tracking-figure break-words">
           {out === undefined
-            ? '—'
+            ? unpriced
             : `≈ ${formatAtomic(out, collateral.decimals)}`}{' '}
           {symbol}
         </div>
         <div className="text-13 text-mut2">
-          ≈ {addedUsd === undefined ? '$—' : formatUsd(addedUsd)} of collateral
+          ≈ {addedUsd === undefined ? `$${unpriced}` : formatUsd(addedUsd)} of
+          collateral
         </div>
       </div>
 
