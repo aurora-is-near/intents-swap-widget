@@ -8,7 +8,7 @@ tags:
 
 # Intents Connect SDK
 
-> **Beta.** The SDK talks to `https://intents-connect-alpha-api.aurora.dev`. APIs may change between minor versions.
+> **Beta.** The SDK talks to `https://intents-connect-api.aurora.dev`. APIs may change between minor versions.
 
 The SDK turns the [Intents Connect API](https://docs.intents.aurora.dev/api-reference/intents-connect-api-reference) into a single call. **A new integration is just a step builder**: you describe the on-chain calls to run on the destination chain, and the SDK handles everything else:
 

@@ -22,7 +22,7 @@ export const REOWN_PROJECT_ID: string | undefined = readEnv(
 
 /** The Intents Connect API used when no URL is configured. */
 const DEFAULT_INTENTS_CONNECT_API_URL =
-  'https://intents-connect-alpha-api.aurora.dev';
+  'https://intents-connect-api.aurora.dev';
 
 /** The Intents Connect API, from `VITE_INTENTS_CONNECT_API_URL`. */
 const INTENTS_CONNECT_API_URL =

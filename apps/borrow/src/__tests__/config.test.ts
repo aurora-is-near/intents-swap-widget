@@ -103,7 +103,7 @@ describe('intentsConnectApi', () => {
     const [options] = createIntentsConnectApi.mock.calls[0] ?? [];
 
     expect(options).toEqual({
-      baseUrl: 'https://intents-connect-alpha-api.aurora.dev',
+      baseUrl: 'https://intents-connect-api.aurora.dev',
       apiKey: undefined,
     });
     expect(intentsConnectApi).toEqual({ options });

@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import openapiTS, { astToString } from 'openapi-typescript';
 
 const DEFAULT_URL =
-  'https://intents-connect-alpha-api.aurora.dev/swagger/openapi.json';
+  'https://intents-connect-api.aurora.dev/swagger/openapi.json';
 
 const url = process.env.INTENTS_CONNECT_OPENAPI_URL ?? DEFAULT_URL;
 const outFile = resolve(

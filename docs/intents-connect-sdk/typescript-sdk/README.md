@@ -55,7 +55,7 @@ const supply: Recipe<{ pool: string }> = {
 // 2. Create the API client and a runner bound to the user's wallet.
 const runner = createExecutionRunner({
   api: createIntentsConnectApi({
-    baseUrl: 'https://intents-connect-alpha-api.aurora.dev',
+    baseUrl: 'https://intents-connect-api.aurora.dev',
     apiKeyProxyUrl: '/api/intents-connect', // your server adds x-api-key
   }),
   wallet: connector, // a WalletConnector, see Wallet integrations

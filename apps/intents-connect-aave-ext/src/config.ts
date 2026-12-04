@@ -52,7 +52,7 @@ const SOLANA_RPC_URL = ALCHEMY_API_KEY
 export const intentsConnectApi = createIntentsConnectApi({
   baseUrl:
     env(import.meta.env.VITE_INTENTS_CONNECT_API_URL) ??
-    'https://intents-connect-alpha-api.aurora.dev',
+    'https://intents-connect-api.aurora.dev',
   apiKey: INTENTS_API_KEY ?? '',
 });
 

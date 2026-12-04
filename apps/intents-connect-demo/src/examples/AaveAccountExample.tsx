@@ -52,7 +52,7 @@ import { toSolanaWalletConnector } from '@aurora-is-near/intents-connect-wallet/
 // ---------------------------------------------------------------------------
 
 const API_KEY = '5a6c4f98-f174-4bd2-aa19-3d53e3abe87d';
-const INTENTS_CONNECT_API_URL = 'https://intents-connect-alpha-api.aurora.dev';
+const INTENTS_CONNECT_API_URL = 'https://intents-connect-api.aurora.dev';
 /** Optional: faster wallet balances, and SPL tokens on Solana. */
 const ALCHEMY_API_KEY: string | undefined = undefined;
 /** Builds and submits Solana deposit transfers. */

@@ -41,7 +41,7 @@ export const DEPOSIT_SYMBOL = 'USDC';
  */
 export const INTENTS_CONNECT_API_URL =
   (import.meta.env.VITE_INTENTS_CONNECT_API_URL as string | undefined) ??
-  'https://intents-connect-alpha-api.aurora.dev';
+  'https://intents-connect-api.aurora.dev';
 
 export const INTENTS_CONNECT_API_KEY =
   (import.meta.env.VITE_INTENTS_CONNECT_API_KEY as string | undefined) ??

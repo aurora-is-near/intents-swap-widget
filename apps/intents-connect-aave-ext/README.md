@@ -254,4 +254,4 @@ recipe's intent, `aave_supply`.
   markets need several dollars; the others, cents.
 - **A supply is stuck.** Its execution id is on the progress screen; the
   service's status for it is at
-  `https://intents-connect-alpha-api.aurora.dev/api/v1/executions/<wallet>?id=<id>`.
+  `https://intents-connect-api.aurora.dev/api/v1/executions/<wallet>?id=<id>`.

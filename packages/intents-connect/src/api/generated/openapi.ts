@@ -3,7 +3,7 @@
  * GENERATED FILE — DO NOT EDIT.
  *
  * Run `yarn generate:api` to refresh from the OpenAPI document:
- *   https://intents-connect-alpha-api.aurora.dev/swagger/openapi.json
+ *   https://intents-connect-api.aurora.dev/swagger/openapi.json
  *
  * Not part of this package's public API. See ./conformance.ts for how these
  * types are used to detect wire-contract drift.

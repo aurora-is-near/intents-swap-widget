@@ -10,6 +10,6 @@
  */
 export type DestinationToken = { symbol: string; decimals: number };
 
-export const API_URL = 'https://intents-connect-alpha-api.aurora.dev';
+export const API_URL = 'https://intents-connect-api.aurora.dev';
 export const API_KEY = '5a6c4f98-f174-4bd2-aa19-3d53e3abe87d';
 export const ALCHEMY_API_KEY = 'CiIIxly0Hi8oQYcQvzgsI';
