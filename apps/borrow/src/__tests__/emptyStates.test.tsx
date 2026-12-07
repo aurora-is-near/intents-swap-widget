@@ -213,7 +213,7 @@ describe('Footer', () => {
     setConnected(false);
   });
 
-  it('shows the logo, tagline, social and link columns, and copyright', async () => {
+  it('shows the logo, tagline, social and link columns, and copyright with their links', async () => {
     await renderApp('/');
 
     const footer = screen.getByRole('contentinfo');
@@ -225,24 +225,46 @@ describe('Footer', () => {
       'Borrow, swap and earn on any chain from one signature.',
     );
     expect(footer).toHaveTextContent('© 2026 Aurora. All rights reserved.');
-    // None has a URL yet: shown as text and icons, with no `#` links.
-    expect(within(footer).queryAllByRole('link')).toEqual([]);
+    // The logo, Swap and Borrow go to the app's pages; the rest
+    // (src/shell/links.ts) open in a new tab and tell screen readers so.
+    // Earn and Status are gone.
     expect(
-      ['X', 'YouTube', 'Telegram'].map(
-        (name) => within(footer).getByRole('img', { name }).tagName,
-      ),
-    ).toEqual(['SPAN', 'SPAN', 'SPAN']);
+      within(footer)
+        .getAllByRole('link')
+        .map((link) => [
+          link.getAttribute('aria-label') ?? link.textContent,
+          link.getAttribute('href'),
+        ]),
+    ).toEqual([
+      ['Aurora Intents home', '/'],
+      ['X (opens in a new tab)', 'https://x.com/auroraisnear'],
+      ['YouTube (opens in a new tab)', 'https://www.youtube.com/@auroraisnear'],
+      ['Telegram (opens in a new tab)', 'https://t.me/auroraisnear/377725'],
+      ['Swap', '/swap'],
+      ['Borrow', '/'],
+      ['Documentation (opens in a new tab)', 'https://docs.aurora.dev/'],
+      [
+        'Borrow API (opens in a new tab)',
+        'https://docs.intents.aurora.dev/api-reference/swap-api-reference',
+      ],
+      ['Privacy (opens in a new tab)', 'https://aurora.dev/privacy-policy'],
+      ['Terms (opens in a new tab)', 'https://aurora.dev/terms-of-service'],
+    ]);
 
-    [
-      'Swap',
-      'Borrow',
-      'Earn',
-      'Documentation',
-      'Borrow API',
-      'Status',
-      'Privacy · Terms',
-    ].forEach((text) => {
-      expect(within(footer).getByText(text)).toBeInTheDocument();
+    within(footer)
+      .getAllByRole('link')
+      .forEach((link) => {
+        if (link.getAttribute('href')?.startsWith('https://')) {
+          expect(link).toHaveAttribute('target', '_blank');
+          expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        } else {
+          expect(link).not.toHaveAttribute('target');
+          expect(link).not.toHaveAttribute('rel');
+        }
+      });
+
+    ['Earn', 'Status'].forEach((text) => {
+      expect(within(footer).queryByText(text)).not.toBeInTheDocument();
     });
 
     expect(

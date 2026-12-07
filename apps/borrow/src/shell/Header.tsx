@@ -5,6 +5,8 @@ import type { CSSProperties, Ref } from 'react';
 
 import { WalletButton } from '@/domains/wallet/components/WalletButton/WalletButton';
 
+import { ExternalLink } from './ExternalLink';
+import { LINKS } from './links';
 import { Logo } from './Logo';
 import { ThemeToggle } from './ThemeToggle';
 import { XIcon } from './XIcon';
@@ -14,6 +16,10 @@ import { XIcon } from './XIcon';
 // render does, and would warn about a layout effect on the server.
 const useIsomorphicLayoutEffect =
   typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+/** The header's keyboard focus ring. */
+const FOCUS =
+  'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid';
 
 /**
  * One `.nv` section pill (Web-Borrow-NotConnected.dc.html lines 17–19):
@@ -39,7 +45,8 @@ function SectionLink({
       ref={active ? pillRef : undefined}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'relative z-1 box-border inline-block rounded-12 px-5 py-2.5 text-center text-16 font-bold leading-font no-underline transition-colors duration-200 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid mobile:flex-1 mobile:px-2',
+        'relative z-1 box-border inline-block rounded-12 px-5 py-2.5 text-center text-16 font-bold leading-font no-underline transition-colors duration-200 mobile:flex-1 mobile:px-2',
+        FOCUS,
         active ? 'text-sf' : 'text-mut hover:bg-hov',
       )}
       to={to}>
@@ -102,13 +109,13 @@ function useActivePill(onSwap: boolean) {
 }
 
 /**
- * The top bar (line 183): logo and section nav on the left; Docs, X, theme
- * toggle and wallet on the right. At ≤640px (lines 103–113) the logo and the
- * right group share the first row, the nav takes a full row below, and Docs
- * and X are hidden.
+ * The top bar (line 183): logo (a link home) and section nav on the left;
+ * Docs, X, theme toggle and wallet on the right. At ≤640px (lines 103–113)
+ * the logo and the right group share the first row, the nav takes a full
+ * row below, and Docs and X are hidden.
  *
- * Swap and Borrow are shown (no Earn). Docs and X have no URLs yet, so they
- * are text and an icon, not links.
+ * Swap and Borrow are shown (no Earn). Docs and X open Aurora's
+ * docs and X account in a new tab.
  */
 export function Header() {
   const matchRoute = useMatchRoute();
@@ -118,9 +125,12 @@ export function Header() {
   return (
     <header className="flex flex-wrap items-center justify-between gap-4 py-5 mobile:gap-3 mobile:pt-3.5 mobile:pb-3">
       <div className="flex flex-wrap items-center gap-8 mobile:contents">
-        <div className="mobile:order-1">
+        <Link
+          aria-label="Aurora Intents home"
+          className={cn('inline-flex rounded-2 mobile:order-1', FOCUS)}
+          to="/">
           <Logo />
-        </div>
+        </Link>
         <nav
           aria-label="Sections"
           className="relative flex gap-1 rounded-16 bg-sf2 p-1 mobile:order-3 mobile:box-border mobile:w-full">
@@ -143,17 +153,25 @@ export function Header() {
         </nav>
       </div>
       <div className="flex items-center gap-1.5 mobile:order-2 mobile:ml-auto">
-        {/* `.nv hide-m` (line 190). Text until Docs has a URL. */}
-        <span className="box-border inline-block rounded-12 px-5 py-2.5 text-16 font-bold leading-font text-mut mobile:hidden">
+        {/* `.nv hide-m` (line 190): `mut`, on hover `hov`. */}
+        <ExternalLink
+          className={cn(
+            'box-border inline-block rounded-12 px-5 py-2.5 text-16 font-bold leading-font text-mut no-underline transition-colors duration-200 hover:bg-hov mobile:hidden',
+            FOCUS,
+          )}
+          href={LINKS.docs}>
           Docs
-        </span>
-        {/* `.ibtn hide-m`, 40×40 (lines 53–54, 190). An icon until X has a URL. */}
-        <span
-          aria-label="X"
-          className="flex h-10 w-10 items-center justify-center rounded-12 mobile:hidden"
-          role="img">
+        </ExternalLink>
+        {/* `.ibtn hide-m`, 40×40, hover `hov` (lines 53–54, 190). */}
+        <ExternalLink
+          className={cn(
+            'flex h-10 w-10 items-center justify-center rounded-12 transition-colors duration-200 hover:bg-hov mobile:hidden',
+            FOCUS,
+          )}
+          href={LINKS.x}
+          label="X">
           <XIcon className="fill-ink" />
-        </span>
+        </ExternalLink>
         <ThemeToggle />
         <WalletButton />
       </div>

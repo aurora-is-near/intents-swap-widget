@@ -99,10 +99,16 @@ describe('App', () => {
 
     const banner = screen.getByRole('banner');
 
-    // No URLs yet: shown, but not as links.
-    expect(within(banner).getByText('Docs')).toBeVisible();
-    expect(within(banner).getByRole('img', { name: 'X' })).toBeVisible();
-    expect(within(banner).getAllByRole('link')).toHaveLength(2);
+    expect(
+      within(banner).getByRole('link', { name: 'Docs (opens in a new tab)' }),
+    ).toHaveAttribute('href', 'https://docs.aurora.dev/');
+    expect(
+      within(banner).getByRole('link', { name: 'X (opens in a new tab)' }),
+    ).toHaveAttribute('href', 'https://x.com/auroraisnear');
+    expect(
+      within(banner).getByRole('link', { name: 'Aurora Intents home' }),
+    ).toHaveAttribute('href', '/');
+    expect(within(banner).getAllByRole('link')).toHaveLength(5);
     expect(
       within(banner).queryByRole('link', { name: /earn/i }),
     ).not.toBeInTheDocument();
