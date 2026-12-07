@@ -1,5 +1,4 @@
 import { cn, Skeleton } from '@aurora-is-near/ui-kit';
-import { useState } from 'react';
 import type { SwapConfidentialMode } from '@aurora-is-near/intents-swap-widget';
 import type { ReactNode } from 'react';
 
@@ -32,52 +31,6 @@ function GlobeIcon() {
         d="M1.5 7h11M7 1.5c2 2 2 9 0 11M7 1.5c-2 2-2 9 0 11"
         fill="none"
         strokeWidth="1.3"
-      />
-    </svg>
-  );
-}
-
-/** The crossed eye beside the Confidential value (line 674). */
-function EyeOffIcon() {
-  return (
-    <svg aria-hidden="true" height="24" viewBox="0 0 24 24" width="24">
-      <path
-        className="stroke-mut"
-        d="M3 12s3.5-6 9-6c1.6 0 3 .5 4.2 1.2M21 12s-3.5 6-9 6c-1.6 0-3-.5-4.2-1.2M4 4l16 16"
-        fill="none"
-        strokeLinecap="round"
-        strokeWidth="1.8"
-      />
-      <circle
-        className="stroke-mut"
-        cx="12"
-        cy="12"
-        fill="none"
-        r="2.6"
-        strokeWidth="1.8"
-      />
-    </svg>
-  );
-}
-
-/** The open eye beside the Confidential value while it shows (line 675). */
-function EyeIcon() {
-  return (
-    <svg aria-hidden="true" height="24" viewBox="0 0 24 24" width="24">
-      <path
-        className="stroke-mut"
-        d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"
-        fill="none"
-        strokeLinecap="round"
-        strokeWidth="1.8"
-      />
-      <circle
-        className="stroke-mut"
-        cx="12"
-        cy="12"
-        fill="none"
-        r="2.6"
-        strokeWidth="1.8"
       />
     </svg>
   );
@@ -119,16 +72,13 @@ type ModeCardProps = {
   isPicked: boolean;
   isQuoting: boolean;
   onPick: () => void;
-  /** The eye beside the value; none for a mode with nothing to hide. */
-  valueToggle?: ReactNode;
 };
 
 /**
  * One `.mode` card (lines 58–60, 660–680): the mode's pill and pick mark,
  * its last quote and what the mode means. The picked card has the 2.5px ink
  * border on `tint`, its padding trimmed to keep the size. The pick button
- * stretches over the whole card, so a click anywhere picks the mode, while
- * the value's eye toggle, a button of its own, sits above it.
+ * stretches over the whole card, so a click anywhere picks the mode.
  */
 function ModeCard({
   name,
@@ -138,7 +88,6 @@ function ModeCard({
   isPicked,
   isQuoting,
   onPick,
-  valueToggle,
 }: ModeCardProps) {
   const isLoading = isPicked && isQuoting;
 
@@ -162,7 +111,7 @@ function ModeCard({
         </button>
         <PickMark isPicked={isPicked} />
       </div>
-      <div className="mt-5.5 mb-3.5 flex min-h-8 items-center justify-between gap-2.5">
+      <div className="mt-5.5 mb-3.5 flex min-h-8 items-center">
         {isLoading ? (
           <Skeleton className="bg-limebd/60" height={32} width={180} />
         ) : (
@@ -170,41 +119,18 @@ function ModeCard({
             {quote ?? '—'}
           </span>
         )}
-        {valueToggle}
       </div>
       <p className="m-0 text-15 leading-1.4 text-mut">{description}</p>
     </div>
   );
 }
 
-type ValueToggleProps = {
-  isHidden: boolean;
-  onToggle: () => void;
-};
-
-/**
- * The eye beside the Confidential value (line 674): crossed while the value
- * is hidden, open while it shows. Above the card's pick button, so it only
- * toggles.
- */
-function ValueToggle({ isHidden, onToggle }: ValueToggleProps) {
-  return (
-    <button
-      aria-label={
-        isHidden ? 'Show the confidential quote' : 'Hide the confidential quote'
-      }
-      className="relative z-1 -m-2 inline-flex cursor-pointer rounded-12 border-0 bg-transparent p-2 hover:bg-limebd/60 focus-visible:outline-3 focus-visible:outline-ink focus-visible:outline-solid"
-      onClick={onToggle}
-      type="button">
-      {isHidden ? <EyeOffIcon /> : <EyeIcon />}
-    </button>
-  );
-}
-
 /**
  * The Swap mode panel beside the widget (Web-Swap.dc.html lines 654–683).
  * Picking a mode switches the widget's `confidentialMode`; each card shows
- * the quote the widget last fetched in its mode.
+ * the quote the widget last fetched in its mode. The Confidential value
+ * always shows: the artboard's eye toggle (lines 674–675, 1207) is left out
+ * (decided).
  */
 export function SwapModePanel({
   mode,
@@ -212,9 +138,6 @@ export function SwapModePanel({
   quotes,
   isQuoting,
 }: SwapModePanelProps) {
-  // Hidden as drawn (line 1207), until the eye shows it.
-  const [isConfidentialHidden, setIsConfidentialHidden] = useState(true);
-
   return (
     <section className="mt-5.5 box-border max-w-140 min-w-0 flex-[1_1_440px] rounded-28 border-1.5 border-solid border-bd bg-sf p-6.5 font-sans leading-font text-ink mobile:mt-0">
       <h2 className="m-0 text-26 font-extrabold tracking-title">Swap mode</h2>
@@ -230,17 +153,7 @@ export function SwapModePanel({
           isQuoting={isQuoting}
           name="Confidential"
           onPick={() => onModeChange('confidential')}
-          quote={
-            isConfidentialHidden && quotes.confidential
-              ? 'Hidden'
-              : quotes.confidential
-          }
-          valueToggle={
-            <ValueToggle
-              isHidden={isConfidentialHidden}
-              onToggle={() => setIsConfidentialHidden((hidden) => !hidden)}
-            />
-          }
+          quote={quotes.confidential}
         />
         <ModeCard
           description="Fully public settlement, end to end"

@@ -15,42 +15,24 @@ const renderPanel = (quotes = {}) =>
   );
 
 describe('SwapModePanel', () => {
-  it('hides the confidential quote until the eye shows it', async () => {
-    const user = userEvent.setup();
-
+  it('shows both quotes, the confidential one with no eye to hide it', () => {
     renderPanel({ confidential: '≈ 1.367729 USDC', public: '≈ 1.37186 USDC' });
 
-    expect(screen.getByText('Hidden')).toBeInTheDocument();
-    expect(screen.queryByText('≈ 1.367729 USDC')).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole('button', { name: 'Show the confidential quote' }),
-    );
-
     expect(screen.getByText('≈ 1.367729 USDC')).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole('button', { name: 'Hide the confidential quote' }),
-    );
-
-    expect(screen.getByText('Hidden')).toBeInTheDocument();
-  });
-
-  it('shows the standard quote with no eye', () => {
-    renderPanel({ public: '≈ 1.37186 USDC' });
-
     expect(screen.getByText('≈ 1.37186 USDC')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /quote/ })).toHaveLength(1);
+    expect(screen.queryByText('Hidden')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /confidential quote/ }),
+    ).not.toBeInTheDocument();
   });
 
-  it('shows a dash, not "Hidden", before any confidential quote', () => {
+  it('shows a dash before any quote', () => {
     renderPanel();
 
-    expect(screen.queryByText('Hidden')).not.toBeInTheDocument();
     expect(screen.getAllByText('—')).toHaveLength(2);
   });
 
-  it('picks a mode from the card, not from the eye', async () => {
+  it('picks a mode from the card', async () => {
     const user = userEvent.setup();
     const onModeChange = vi.fn();
 
@@ -62,12 +44,6 @@ describe('SwapModePanel', () => {
         quotes={{ confidential: '≈ 1 USDC' }}
       />,
     );
-
-    await user.click(
-      screen.getByRole('button', { name: 'Show the confidential quote' }),
-    );
-
-    expect(onModeChange).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: /^Confidential/ }));
 
