@@ -69,11 +69,37 @@ export const NOT_EVM_CHAINS = [
 
 export const CHAINS = [...EVM_CHAINS, ...NOT_EVM_CHAINS] as const;
 
+/**
+ * Placeholder recipients for dry quotes (no wallet connected), one per
+ * address format, each accepted by 1Click as a valid address for its chain.
+ * Without one, a chain falls back to the EVM placeholder, which 1Click
+ * rejects ("recipient is not valid") for a non-EVM destination, so no quote.
+ *
+ * Each is a zero or burn address in the chain's checksummed format: a
+ * zero hash (BTC, BCH, LTC, DOGE, ZEC, Dash, Cardano), the chains' known
+ * zero accounts (XRP, Tron), or a key/hash of 1 where the zero one is
+ * refused (TON, Aleo).
+ */
 export const DRY_QUOTE_ZERO_ADDRESSES = {
   evm: '0x0000000000000000000000000000000000000001',
   sol: '11111111111111111111111111111112',
   near: 'system.near',
   stellar: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+  btc: '1111111111111111111114oLvT2',
+  bch: '1111111111111111111114oLvT2',
+  ltc: 'LKDxGDJq5fF4FohAB8zJH24mDDNHDNtqsE',
+  doge: 'D596YFweJQuHY1BbjazZYmAbt8jJPbKehC',
+  zec: 't1Hsc1LR8yKnbbe3twRp88p6vFfC5t7DLbs',
+  dash: 'XagqqFetxiDb9wbartKDrXgnqLah6SqX2S',
+  xrp: 'rrrrrrrrrrrrrrrrrrrrrhoLvTp',
+  tron: 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb',
+  ton: 'UQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYK4',
+  sui: '0x0000000000000000000000000000000000000000000000000000000000000001',
+  starknet:
+    '0x0000000000000000000000000000000000000000000000000000000000000001',
+  cardano: 'addr1vyqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqkdl5mw',
+  aleo: 'aleo1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsy76uht',
+  qtc: 'qzjTEdq3Wd1d98kaeE1RTDPBBYBfY6XpfCtaLq97wmfcACqCd',
 } as const;
 
 export const EVM_CHAIN_BASE_TOKENS: Record<EvmChains, string> = {

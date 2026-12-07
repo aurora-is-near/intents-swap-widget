@@ -31,7 +31,11 @@ import { formatMinDepositAmount } from '@/utils/formatters/formatMinDepositAmoun
 import { getResponseErrorMessage } from '@/utils/getResponseErrorMessage';
 import { isNotEmptyAmount } from '@/utils/checkers/isNotEmptyAmount';
 import { isDryQuote } from '@/machine/guards/checks/isDryQuote';
-import { getDryQuoteAddress } from '@/utils/getDryQuoteAddress';
+import {
+  getDryQuoteIntentsAddress,
+  getDryQuoteRecipientAddress,
+  getDryQuoteRefundAddress,
+} from '@/utils/getDryQuoteAddress';
 import { getChainIncidents } from '@/utils/feeServiceIncidents';
 import { findQuoteIncident } from '@/utils/incidents/findQuoteIncident';
 
@@ -178,18 +182,22 @@ export const useMakeQuote = () => {
       });
     }
 
-    // address on the target chain should be a dry quote recipient
+    // A dry quote's recipient is a placeholder on the target chain.
     const recipientWalletAddress = isDry
-      ? getDryQuoteAddress(ctx.targetToken.blockchain)
+      ? getDryQuoteRecipientAddress(ctx.targetToken)
       : (ctx.walletAddress ?? '');
 
-    // A dry quote's placeholder address stands in for the account too.
+    // A placeholder stands in for the dry quote's intents account too.
+    const dryIntentsAddress = getDryQuoteIntentsAddress(
+      ctx.targetToken.blockchain,
+    );
+
     const recipientIntentsAccountId = isDry
       ? getIntentsAccountId({
           addressType:
-            getIntentsAccountTypeFromAddress(recipientWalletAddress) ??
+            getIntentsAccountTypeFromAddress(dryIntentsAddress) ??
             intentsAccountType,
-          walletAddress: recipientWalletAddress,
+          walletAddress: dryIntentsAddress,
         })
       : intentsAccountId;
 
@@ -377,9 +385,9 @@ export const useMakeQuote = () => {
           return 'aurora';
         }
 
-        return getDryQuoteAddress(
-          ctx.sourceToken.blockchain,
-          ctx.sourceToken.isIntent,
+        return getDryQuoteRefundAddress(
+          ctx.sourceToken,
+          !!isRefundToIntentAccount,
         );
       }
 
