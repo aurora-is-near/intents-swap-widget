@@ -36,3 +36,8 @@
   --leading-1\.4: 1.4;
   --tracking-chip: 0.12em;
 }
+
+/* The New loan step titles (the "Borrow · 3 steps" artboard): 22px. */
+@theme inline {
+  --text-22: 22px;
+}

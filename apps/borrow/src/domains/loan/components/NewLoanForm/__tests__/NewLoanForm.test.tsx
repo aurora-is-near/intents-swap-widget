@@ -259,8 +259,11 @@ const renderForm = async ({
   await screen.findByRole('button', { name: selected, pressed: true });
 };
 
-const supplyPicker = () => screen.getByRole('button', { name: /^SUPPLY / });
-const borrowPicker = () => screen.getByRole('button', { name: /^BORROW / });
+const supplyPicker = () =>
+  screen.getByRole('button', { name: /^Select your collateral / });
+
+const borrowPicker = () =>
+  screen.getByRole('button', { name: /^Choose what to borrow / });
 
 const openSupply = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(supplyPicker());
@@ -323,7 +326,9 @@ describe('NewLoanForm', () => {
       expect(chosenRoute()).toHaveTextContent(
         'ETH→toUSDCBest deal4.85% APRPool on Base network',
       );
-      expect(borrowPicker()).toHaveAccessibleName('BORROW USDC Base');
+      expect(borrowPicker()).toHaveAccessibleName(
+        'Choose what to borrow USDC Base',
+      );
       expect(
         screen.queryByRole('button', { name: /\bAave 4\.41%/ }),
       ).not.toBeInTheDocument();
@@ -411,9 +416,11 @@ describe('NewLoanForm', () => {
       await renderForm({ snapshots: NATIVE_SNAPSHOTS, selected: null });
 
       expect(await screen.findByText('Checking routes…')).toBeInTheDocument();
-      expect(borrowPicker()).toHaveAccessibleName('BORROW USDC');
+      expect(borrowPicker()).toHaveAccessibleName('Choose what to borrow USDC');
       // The held balance's own chain stays on the Supply trigger.
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY ETH Base');
+      expect(supplyPicker()).toHaveAccessibleName(
+        'Select your collateral ETH Base',
+      );
       expect(
         screen.queryByRole('region', { name: 'Chosen route' }),
       ).not.toBeInTheDocument();
@@ -443,13 +450,46 @@ describe('NewLoanForm', () => {
   });
 
   describe('not connected', () => {
+    it('lays the form out as three numbered steps, the markets in step 3', async () => {
+      await renderForm();
+
+      const step = (name: string) => screen.getByRole('region', { name });
+
+      expect(
+        screen
+          .getAllByRole('heading', { level: 2 })
+          .map((heading) => heading.textContent),
+      ).toEqual([
+        'Select your collateral',
+        'Choose what to borrow',
+        'Select the best protocol',
+      ]);
+      expect(
+        within(step('Select your collateral')).getByRole('button', {
+          name: /^Select your collateral /,
+        }),
+      ).toBeInTheDocument();
+      expect(
+        within(step('Choose what to borrow')).getByRole('slider'),
+      ).toBeInTheDocument();
+      expect(
+        within(step('Select the best protocol')).getByRole('button', {
+          name: /\bAave 4\.41%/,
+        }),
+      ).toBeInTheDocument();
+    });
+
     it('shows the default pair, WETH / USDC, and no balances', async () => {
       const user = userEvent.setup();
 
       await renderForm();
 
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY WETH Arbitrum');
-      expect(borrowPicker()).toHaveAccessibleName('BORROW USDC Arbitrum');
+      expect(supplyPicker()).toHaveAccessibleName(
+        'Select your collateral WETH Arbitrum',
+      );
+      expect(borrowPicker()).toHaveAccessibleName(
+        'Choose what to borrow USDC Arbitrum',
+      );
       expect(screen.queryByText(/^Available /)).not.toBeInTheDocument();
 
       const list = await openSupply(user);
@@ -494,7 +534,9 @@ describe('NewLoanForm', () => {
         ).getByRole('button', { name: /^USDT / }),
       );
 
-      expect(borrowPicker()).toHaveAccessibleName('BORROW USDT Base');
+      expect(borrowPicker()).toHaveAccessibleName(
+        'Choose what to borrow USDT Base',
+      );
 
       const list = await openSupply(user);
 
@@ -502,8 +544,12 @@ describe('NewLoanForm', () => {
 
       // USDT is lent on Base only: the loan moves to USDC on Arbitrum, and
       // both pickers name its chain.
-      expect(borrowPicker()).toHaveAccessibleName('BORROW USDC Arbitrum');
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY ARB Arbitrum');
+      expect(borrowPicker()).toHaveAccessibleName(
+        'Choose what to borrow USDC Arbitrum',
+      );
+      expect(supplyPicker()).toHaveAccessibleName(
+        'Select your collateral ARB Arbitrum',
+      );
     });
 
     it('shows the chosen market as the route, from the collateral alone', async () => {
@@ -543,7 +589,9 @@ describe('NewLoanForm', () => {
 
       await renderForm({ snapshots: NATIVE_SNAPSHOTS });
 
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY WETH Arbitrum');
+      expect(supplyPicker()).toHaveAccessibleName(
+        'Select your collateral WETH Arbitrum',
+      );
 
       const list = await openSupply(user);
 
@@ -563,7 +611,9 @@ describe('NewLoanForm', () => {
 
       await renderForm({ snapshots: NATIVE_SNAPSHOTS });
 
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY ETH Base');
+      expect(supplyPicker()).toHaveAccessibleName(
+        'Select your collateral ETH Base',
+      );
 
       const list = await openSupply(user);
 
@@ -588,7 +638,9 @@ describe('NewLoanForm', () => {
       await renderForm();
 
       // The most valuable balance that can fund a loan, and what is held.
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY ETH Base');
+      expect(supplyPicker()).toHaveAccessibleName(
+        'Select your collateral ETH Base',
+      );
       expect(screen.getByText('Available 1.5 ETH')).toBeInTheDocument();
 
       const list = await openSupply(user);
@@ -665,7 +717,9 @@ describe('NewLoanForm', () => {
         list.getByRole('button', { name: 'BTC Bitcoin 0.1 $9,000.00' }),
       );
 
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY BTC Bitcoin');
+      expect(supplyPicker()).toHaveAccessibleName(
+        'Select your collateral BTC Bitcoin',
+      );
       // The collateral is cbBTC: the fee is taken in it.
       expect(feeRow()).toHaveTextContent('cbBTC');
     });
@@ -683,7 +737,9 @@ describe('NewLoanForm', () => {
 
       await renderForm();
 
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY ETH Base');
+      expect(supplyPicker()).toHaveAccessibleName(
+        'Select your collateral ETH Base',
+      );
 
       const list = await openSupply(user);
 
@@ -793,7 +849,9 @@ describe('NewLoanForm', () => {
 
       await user.click(list.getByRole('button', { name: /^WETH / }));
 
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY WETH Ethereum');
+      expect(supplyPicker()).toHaveAccessibleName(
+        'Select your collateral WETH Ethereum',
+      );
       expect(screen.getByText('Available 0.5 WETH')).toBeInTheDocument();
 
       await user.click(borrowPicker());
@@ -811,7 +869,9 @@ describe('NewLoanForm', () => {
       await user.click(borrowList.getByRole('button', { name: 'USDT $1.00' }));
 
       // Only Base lends USDT, so Aave's loan moves there.
-      expect(borrowPicker()).toHaveAccessibleName('BORROW USDT Base');
+      expect(borrowPicker()).toHaveAccessibleName(
+        'Choose what to borrow USDT Base',
+      );
       // The fee is taken from the collateral, not the borrowed USDT.
       expect(feeRow()).toHaveTextContent('WETH');
       expect(
@@ -887,8 +947,12 @@ describe('NewLoanForm', () => {
         selected: /\bAave 5\.10%/,
       });
 
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY USDC Arbitrum');
-      expect(borrowPicker()).toHaveAccessibleName('BORROW USDT Base');
+      expect(supplyPicker()).toHaveAccessibleName(
+        'Select your collateral USDC Arbitrum',
+      );
+      expect(borrowPicker()).toHaveAccessibleName(
+        'Choose what to borrow USDT Base',
+      );
       expect(
         screen.queryByRole('button', { name: /\bAave 4\.41%/ }),
       ).not.toBeInTheDocument();
@@ -917,7 +981,7 @@ describe('NewLoanForm', () => {
 
       expect(screen.getByText('Loading balances')).toBeInTheDocument();
       expect(
-        screen.queryByRole('button', { name: /^SUPPLY / }),
+        screen.queryByRole('button', { name: /^Select your collateral / }),
       ).not.toBeInTheDocument();
     });
 
@@ -1006,11 +1070,11 @@ describe('NewLoanForm', () => {
       expect(
         screen.getByText('Loan to value · Conservative'),
       ).toBeInTheDocument();
-      // The form card's figure; the LTV summary tile shows it too.
+      // Step 2's figure; the LTV summary tile shows it too.
       expect(
-        within(screen.getByRole('region', { name: 'Loan details' })).getByText(
-          '49%',
-        ),
+        within(
+          screen.getByRole('region', { name: 'Choose what to borrow' }),
+        ).getByText('49%'),
       ).toBeInTheDocument();
       expect(received()).toHaveTextContent('2,931');
       expect(feeRow()).toHaveTextContent('−0.006 WETH');
@@ -1038,11 +1102,11 @@ describe('NewLoanForm', () => {
       expect(
         screen.getByText('Loan to value · Near liquidation'),
       ).toBeInTheDocument();
-      // The form card's figure; the LTV summary tile shows it too.
+      // Step 2's figure; the LTV summary tile shows it too.
       expect(
-        within(screen.getByRole('region', { name: 'Loan details' })).getByText(
-          '82%',
-        ),
+        within(
+          screen.getByRole('region', { name: 'Choose what to borrow' }),
+        ).getByText('82%'),
       ).toBeInTheDocument();
       // No provider fits: the first one's chosen chain stands in (the
       // artboard's `|| M[0]`), Aave on Arbitrum, liquidation at 82.5%.
@@ -1051,20 +1115,19 @@ describe('NewLoanForm', () => {
       expect(received()).toHaveTextContent('4,905');
       expect(feeRow()).toHaveTextContent('−0.006 WETH');
       // No market is chosen, so the triggers name no chain.
-      expect(supplyPicker()).toHaveAccessibleName('SUPPLY WETH');
-      expect(borrowPicker()).toHaveAccessibleName('BORROW USDC');
+      expect(supplyPicker()).toHaveAccessibleName(
+        'Select your collateral WETH',
+      );
+      expect(borrowPicker()).toHaveAccessibleName('Choose what to borrow USDC');
       // A stand-in for the figures only: no market is selected.
       expect(
         screen.queryByRole('button', { name: /^Aave /, pressed: true }),
       ).not.toBeInTheDocument();
     });
 
-    it('asks for a recipient on check and clears it on uncheck', async () => {
+    it('asks for a recipient on Another wallet and clears it on To your wallet', async () => {
       const user = userEvent.setup();
-      const checkbox = () =>
-        screen.getByRole('checkbox', {
-          name: 'Send borrowed funds to another wallet',
-        });
+      const receiveOn = (name: RegExp) => screen.getByRole('radio', { name });
 
       const address = () =>
         screen.getByRole('textbox', { name: 'Recipient wallet address' });
@@ -1075,7 +1138,7 @@ describe('NewLoanForm', () => {
         screen.queryByRole('textbox', { name: 'Recipient wallet address' }),
       ).not.toBeInTheDocument();
 
-      await user.click(checkbox());
+      await user.click(receiveOn(/^Another wallet/));
       await user.type(address(), 'not-an-address');
       await user.tab();
 
@@ -1088,13 +1151,13 @@ describe('NewLoanForm', () => {
 
       expect(address()).not.toHaveAttribute('aria-invalid');
 
-      await user.click(checkbox());
+      await user.click(receiveOn(/^To your wallet/));
 
       expect(
         screen.queryByRole('textbox', { name: 'Recipient wallet address' }),
       ).not.toBeInTheDocument();
 
-      await user.click(checkbox());
+      await user.click(receiveOn(/^Another wallet/));
 
       expect(address()).toHaveValue('');
     });
@@ -1333,9 +1396,7 @@ describe('NewLoanForm', () => {
         await renderForm();
         await user.type(amountField(), '1');
         await user.click(
-          screen.getByRole('checkbox', {
-            name: 'Send borrowed funds to another wallet',
-          }),
+          screen.getByRole('radio', { name: /^Another wallet/ }),
         );
 
         expect(cta('Enter recipient address')).toBeDisabled();

@@ -1,4 +1,4 @@
-import { Chip, Text } from '@aurora-is-near/ui-kit';
+import { Chip } from '@aurora-is-near/ui-kit';
 
 import { ALL_CHAINS_COLOR, chainOf } from '../../utils/chains';
 import { ALL, GROUPS } from './tokenOptions';
@@ -80,24 +80,9 @@ export function TokenFilters({
   );
 }
 
-/** The section labels (lines 216, 256): 12px, 0.14em, `mut2`. */
-export function SectionLabel({
-  id,
-  children,
-}: {
-  id: string;
-  children: string;
-}) {
-  return (
-    <Text className="mb-2 leading-font" id={id} variant="label">
-      {children}
-    </Text>
-  );
-}
-
 /**
- * A picker trigger's name: its section, then what it shows ("SUPPLY WETH
- * Base"), so the two triggers are told apart.
+ * A picker trigger's name: its step's heading, then what it shows ("Select
+ * your collateral WETH Base"), so the two triggers are told apart.
  */
 export const triggerLabel = (sectionId: string, triggerId: string) =>
   `${sectionId} ${triggerId}`;

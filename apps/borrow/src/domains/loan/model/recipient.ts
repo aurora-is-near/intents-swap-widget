@@ -2,10 +2,11 @@ import { isAddress } from 'viem';
 import type { Address } from 'viem';
 
 /**
- * The "Send borrowed funds to another wallet" address. EVM addresses only
- * (decided in the plan review): no ENS names, since funds are delivered on
- * the market's EVM chain and resolving needs a mainnet client. viem's `isAddress`
- * is strict, so a mixed-case address must carry a valid checksum.
+ * The "Another wallet" address (New loan step 2, under RECEIVE ON). EVM
+ * addresses only (decided in the plan review): no ENS names, since funds
+ * are delivered on the market's EVM chain and resolving needs a mainnet
+ * client. viem's `isAddress` is strict, so a mixed-case address must carry
+ * a valid checksum.
  */
 export type RecipientCheck =
   | { status: 'empty' }

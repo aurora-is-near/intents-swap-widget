@@ -8,7 +8,7 @@ import { chainOf } from '../../utils/chains';
 import { formatAmount, toDisplayNumber } from '../../utils/loanFormat';
 import { RouteBanner } from './RouteBanner';
 import { markOf, reserveOption } from './tokenOptions';
-import { SectionLabel, triggerLabel } from './TokenPicker';
+import { triggerLabel } from './TokenPicker';
 import type { LoanForm } from '../../model/loanForm';
 
 /** The fee to two decimals (line 1573), more below one unit. */
@@ -19,8 +19,9 @@ const formatFee = (value: number) =>
   });
 
 /**
- * The Borrow card (lines 256–293), the route banner under its inputs
- * (`RouteBanner`), and the fee row (line 295). The fee is
+ * Step 2's inputs (the Borrow card, lines 256–293), the route banner under
+ * them (`RouteBanner`), and the fee row (line 295). `labelId` is the step's
+ * heading, which names the picker. The fee is
  * taken from the bridged collateral, as the dry run reports it, so the row
  * shows it in the collateral and "You receive" is the whole borrow amount
  * (decided in the Borrow execution plan review).
@@ -30,9 +31,14 @@ const formatFee = (value: number) =>
  * lowest rate among the markets the collateral can reach), never picked
  * here. The trigger names that chain only once it is chosen.
  */
-export function BorrowSection({ form }: { form: LoanForm }) {
+export function BorrowSection({
+  form,
+  labelId,
+}: {
+  form: LoanForm;
+  labelId: string;
+}) {
   const anchor = useRef<HTMLDivElement>(null);
-  const labelId = useId();
   const triggerId = useId();
   const receiveId = useId();
   const { borrow, collateral, figures } = form;
@@ -52,7 +58,6 @@ export function BorrowSection({ form }: { form: LoanForm }) {
 
   return (
     <>
-      <SectionLabel id={labelId}>BORROW</SectionLabel>
       <div ref={anchor} className="flex items-stretch gap-2">
         <TokenSelect
           anchor={anchor}

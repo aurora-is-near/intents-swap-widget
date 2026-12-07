@@ -76,7 +76,7 @@ describe('New loan tab', () => {
     await renderApp('/');
 
     expect(
-      within(panel()).getByRole('region', { name: 'Loan details' }),
+      within(panel()).getByRole('region', { name: 'Select your collateral' }),
     ).toBeInTheDocument();
     expect(
       within(panel()).getByRole('region', { name: 'Markets' }),
@@ -119,7 +119,7 @@ describe('New loan tab', () => {
     await renderApp('/');
 
     expect(
-      within(panel()).getByRole('region', { name: 'Loan details' }),
+      within(panel()).getByRole('region', { name: 'Select your collateral' }),
     ).toBeInTheDocument();
 
     await within(panel()).findByRole('button', { name: /\bAave 4\.41%/ });

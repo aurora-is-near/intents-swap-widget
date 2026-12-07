@@ -67,10 +67,12 @@ const renderForm = async () => {
   });
 };
 
-const checkbox = () =>
-  screen.getByRole('checkbox', {
-    name: 'Send borrowed funds to another wallet',
-  });
+const anotherWallet = () =>
+  screen.getByRole('radio', { name: /^Another wallet/ });
+
+const yourWallet = () => screen.getByRole('radio', { name: /^To your wallet/ });
+
+const receiveOn = () => screen.getByRole('radiogroup', { name: 'RECEIVE ON' });
 
 const cta = (name: string) =>
   within(screen.getByRole('region', { name: 'Markets' })).getByRole('button', {
@@ -84,15 +86,15 @@ beforeEach(() => {
 });
 
 describe('NewLoanForm recipient by wallet family', () => {
-  it('with a Solana wallet, locks the recipient on and waits for a valid EVM address', async () => {
+  it('with a Solana wallet, locks Another wallet on and waits for a valid EVM address', async () => {
     const user = userEvent.setup();
 
     connect('sol');
     await renderForm();
 
-    expect(checkbox()).toBeChecked();
-    expect(checkbox()).toHaveAttribute('aria-disabled', 'true');
-    expect(checkbox()).toHaveAccessibleDescription(REASON);
+    expect(anotherWallet()).toBeChecked();
+    expect(yourWallet()).toBeDisabled();
+    expect(receiveOn()).toHaveAccessibleDescription(REASON);
 
     await user.type(
       screen.getByRole('textbox', { name: 'Collateral amount' }),
@@ -102,9 +104,9 @@ describe('NewLoanForm recipient by wallet family', () => {
     expect(cta('Enter recipient address')).toBeDisabled();
 
     // Not turned off by a click.
-    await user.click(checkbox());
+    await user.click(yourWallet());
 
-    expect(checkbox()).toBeChecked();
+    expect(anotherWallet()).toBeChecked();
 
     const address = screen.getByRole('textbox', {
       name: 'Recipient wallet address',
@@ -122,16 +124,16 @@ describe('NewLoanForm recipient by wallet family', () => {
   });
 
   it.each(['near', 'stellar'] as const)(
-    'with a %s wallet, locks the recipient on',
+    'with a %s wallet, locks Another wallet on',
     async (family) => {
       const user = userEvent.setup();
 
       connect(family);
       await renderForm();
 
-      expect(checkbox()).toBeChecked();
-      expect(checkbox()).toHaveAttribute('aria-disabled', 'true');
-      expect(checkbox()).toHaveAccessibleDescription(REASON);
+      expect(anotherWallet()).toBeChecked();
+      expect(yourWallet()).toBeDisabled();
+      expect(receiveOn()).toHaveAccessibleDescription(REASON);
 
       await user.type(
         screen.getByRole('textbox', { name: 'Collateral amount' }),
@@ -155,8 +157,8 @@ describe('NewLoanForm recipient by wallet family', () => {
     connect('evm');
     await renderForm();
 
-    expect(checkbox()).not.toBeChecked();
-    expect(checkbox()).not.toHaveAttribute('aria-disabled', 'true');
+    expect(yourWallet()).toBeChecked();
+    expect(yourWallet()).toBeEnabled();
     expect(screen.queryByText(/^Required:/)).not.toBeInTheDocument();
 
     await user.type(

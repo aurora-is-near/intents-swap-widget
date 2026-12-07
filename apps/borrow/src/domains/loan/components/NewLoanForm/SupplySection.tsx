@@ -24,7 +24,7 @@ import {
   reserveOption,
   unique,
 } from './tokenOptions';
-import { SectionLabel, TokenFilters, triggerLabel } from './TokenPicker';
+import { TokenFilters, triggerLabel } from './TokenPicker';
 import type { LoanForm } from '../../model/loanForm';
 import type { FilterValue } from './tokenOptions';
 
@@ -194,11 +194,11 @@ function BalancesWarning({
 }
 
 /**
- * The picked balance, right of the SUPPLY label: what the wallet holds of
+ * The picked balance, right of step 1's heading: what the wallet holds of
  * the selected asset on its chain. Nothing while not connected or with no
  * balance picked.
  */
-function HeldBalance({ funding }: { funding: LoanForm['funding'] }) {
+export function HeldBalance({ funding }: { funding: LoanForm['funding'] }) {
   const { asset } = funding;
 
   if (!asset) {
@@ -212,25 +212,25 @@ function HeldBalance({ funding }: { funding: LoanForm['funding'] }) {
   );
 }
 
-/** The Supply card (lines 216–253). */
+/**
+ * Step 1's content (the Supply card, lines 216–253): the collateral picker
+ * and amount. `labelId` is the step's heading, which names the picker.
+ */
 export function SupplySection({
   form,
+  labelId,
   onSwap,
 }: {
   form: LoanForm;
+  labelId: string;
   /** Opens the Swap page, offered when nothing held can be supplied. */
   onSwap?: () => void;
 }) {
   const anchor = useRef<HTMLDivElement>(null);
-  const labelId = useId();
   const { connected, fundingAssets, funding } = form;
 
   return (
     <>
-      <div className="flex items-baseline justify-between gap-3">
-        <SectionLabel id={labelId}>SUPPLY</SectionLabel>
-        <HeldBalance funding={funding} />
-      </div>
       <div ref={anchor} className="flex items-stretch gap-2">
         <SupplyPicker
           anchor={anchor}

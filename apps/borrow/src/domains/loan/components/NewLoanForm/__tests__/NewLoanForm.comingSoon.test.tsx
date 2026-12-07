@@ -136,8 +136,11 @@ const renderForm = async () => {
   await screen.findByRole('button', { name: /\bAave 4\.41%/, pressed: true });
 };
 
-const supplyPicker = () => screen.getByRole('button', { name: /^SUPPLY / });
-const borrowPicker = () => screen.getByRole('button', { name: /^BORROW / });
+const supplyPicker = () =>
+  screen.getByRole('button', { name: /^Select your collateral / });
+
+const borrowPicker = () =>
+  screen.getByRole('button', { name: /^Choose what to borrow / });
 
 const openPicker = async (
   user: ReturnType<typeof userEvent.setup>,
@@ -159,8 +162,12 @@ describe('NewLoanForm reserves the borrow action does not cover', () => {
   it('starts on the default pair, WETH / USDC, which is covered', async () => {
     await renderForm();
 
-    expect(supplyPicker()).toHaveAccessibleName('SUPPLY WETH Arbitrum');
-    expect(borrowPicker()).toHaveAccessibleName('BORROW USDC Arbitrum');
+    expect(supplyPicker()).toHaveAccessibleName(
+      'Select your collateral WETH Arbitrum',
+    );
+    expect(borrowPicker()).toHaveAccessibleName(
+      'Choose what to borrow USDC Arbitrum',
+    );
   });
 
   it('lists uncovered collateral disabled as "Coming soon", after the covered', async () => {
@@ -217,10 +224,14 @@ describe('NewLoanForm reserves the borrow action does not cover', () => {
 
     await user.click(gho);
 
-    expect(borrowPicker()).toHaveAccessibleName('BORROW USDC Arbitrum');
+    expect(borrowPicker()).toHaveAccessibleName(
+      'Choose what to borrow USDC Arbitrum',
+    );
 
     await user.click(list.getByRole('button', { name: 'USDT $1.00' }));
 
-    expect(borrowPicker()).toHaveAccessibleName('BORROW USDT Arbitrum');
+    expect(borrowPicker()).toHaveAccessibleName(
+      'Choose what to borrow USDT Arbitrum',
+    );
   });
 });
