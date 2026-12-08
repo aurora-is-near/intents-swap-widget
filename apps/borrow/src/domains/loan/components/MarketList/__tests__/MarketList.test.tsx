@@ -100,12 +100,16 @@ describe('MarketList', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('tells screen readers a provider Borrow does not lend on is not available', async () => {
+  it('labels the providers Borrow does not lend on yet Coming soon', async () => {
     renderList(fakeAdapter());
 
-    expect(
-      await screen.findByRole('group', { name: 'Morpho' }),
-    ).toHaveTextContent('Not available yet');
+    await screen.findByRole('group', { name: 'Morpho' });
+
+    ['Morpho', 'Spark'].forEach((name) => {
+      const group = screen.getByRole('group', { name });
+
+      expect(within(group).getByText('Coming soon')).toBeVisible();
+    });
   });
 
   it('names a skeleton by its provider once the markets are listed', async () => {

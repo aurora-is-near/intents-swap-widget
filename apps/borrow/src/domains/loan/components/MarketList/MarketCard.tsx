@@ -134,7 +134,8 @@ export function MarketCard({
  * A provider Borrow does not lend on yet, with the artboard's sample
  * figures (lines 1127–1129): the card's look, but not a button, so it can
  * be neither picked nor focused, and it never counts for BEST. Grayed out
- * at the `.off` card's .55 opacity (line 76), since it cannot be chosen.
+ * at the `.off` card's .55 opacity (line 76), since it cannot be chosen,
+ * and labelled Coming soon.
  */
 export function StaticMarketCard(props: MarketFiguresProps & { name: string }) {
   return (
@@ -144,8 +145,9 @@ export function StaticMarketCard(props: MarketFiguresProps & { name: string }) {
       className="box-border flex min-w-0 flex-[1_1_170px] flex-col gap-3 rounded-18 border-1.5 border-solid border-bd bg-sf p-4 text-left font-sans leading-font text-ink opacity-55 mobile:flex-[1_1_0] mobile:gap-2 mobile:p-3"
       role="group">
       <div className="flex min-h-4.5 items-center">
-        {/* The graying says it visually; this says it to screen readers. */}
-        <span className="sr-only">Not available yet</span>
+        {/* In BEST's slot and type; uppercased by CSS so screen readers
+            read words, not letters. */}
+        <span className="text-11 uppercase tracking-widest">Coming soon</span>
       </div>
       <MarketFigures {...props} />
     </div>
