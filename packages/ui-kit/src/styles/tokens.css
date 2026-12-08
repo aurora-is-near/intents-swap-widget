@@ -37,6 +37,14 @@
 
   /* The artboards' {{accent}} tweak default; the same in both themes. */
   --accent: #C9EB8A;
+
+  /*
+   * The dialog backdrop and the popup's edge. The artboards draw the light
+   * ink backdrop in both themes, which leaves the dimmed dark page nearly
+   * the popup's own `--sf`; dark deepens it and rings the popup instead.
+   */
+  --scrim: rgba(17, 22, 19, 0.5);
+  --dialog-ring: transparent;
 }
 
 [data-theme="dark"] {
@@ -63,6 +71,8 @@
   --negbg: #2E1D1A;
   --onlime: #111613;
   --badge: #0B0D0F;
+  --scrim: rgba(4, 5, 7, 0.72);
+  --dialog-ring: var(--bd);
   color-scheme: dark;
 }
 

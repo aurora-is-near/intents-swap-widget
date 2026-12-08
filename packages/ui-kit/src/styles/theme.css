@@ -89,13 +89,16 @@
   --border-width-1\.5: 1.5px;
 
   /*
-   * The same in both themes: the backdrop and shadows use the light ink
-   * (rgb 17 22 19) on purpose, and the danger border has no theme pair.
+   * The same in both themes: the shadows use the light ink (rgb 17 22 19)
+   * on purpose, and the danger border has no theme pair. The backdrop and
+   * the dialog's 1px ring follow the theme (`--scrim`, `--dialog-ring`):
+   * on dark, the light ink backdrop left the dialog hard to tell apart.
    */
-  --color-scrim: rgba(17, 22, 19, 0.5);
+  --color-scrim: var(--scrim);
   --color-negbd: #e5694f;
   --shadow-popup: 0 18px 40px rgba(17, 22, 19, 0.18);
-  --shadow-dialog: 0 30px 80px rgba(17, 22, 19, 0.35);
+  --shadow-dialog:
+    0 0 0 1px var(--dialog-ring), 0 30px 80px rgba(17, 22, 19, 0.35);
   --shadow-ink-ring: 0 0 0 2px var(--ink);
 
   --animate-spin-fast: spin 0.8s linear infinite;
