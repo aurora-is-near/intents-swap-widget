@@ -1,5 +1,6 @@
 import {
   DepositTransferError,
+  deriveExecutionRecovery,
   isUserRejection,
   TERMINAL_STATUSES,
 } from '@aurora-is-near/intents-connect';
@@ -70,6 +71,28 @@ export const intermediaryOf = (run: Run, env: FlowEnv): string | undefined => {
   return isStepsPreview(borrowed)
     ? borrowed.steps.plan.prepared?.intermediary
     : borrowed.preview.plan.prepared?.intermediary;
+};
+
+/**
+ * The request a wallet-lock guard (`EXECUTION_IN_FLIGHT`) names, when it can
+ * be cancelled ("Cancel request"): it is the runner's own execution, so this
+ * session saw whether its deposit left, and it did not. A funded one is only
+ * waited for: deleting it would leave the funds without an execution to
+ * deliver them. One already cancelled (the runner still unwinding it) is not
+ * cancelled again.
+ */
+export const cancellableGuardOf = (
+  error: unknown,
+  env: FlowEnv,
+): string | undefined => {
+  const recovery = deriveExecutionRecovery(error);
+
+  return recovery?.kind === 'resume-or-cancel' &&
+    recovery.executionId === env.runnerExecutionId &&
+    !env.runnerFunded &&
+    !env.runnerCancelled
+    ? recovery.executionId
+    : undefined;
 };
 
 /**

@@ -20,6 +20,8 @@ export type ErrorCopyContext = {
    * step failed (`useBorrowFlow().fundsWaiting`).
    */
   fundsWaiting?: boolean;
+  /** `busy`: the request in the way can be cancelled ("Cancel request"). */
+  cancellable?: boolean;
 };
 
 export type ErrorCopy = {
@@ -72,12 +74,16 @@ const ERROR_COPY: Record<BorrowErrorKind, ErrorCopy> = {
   },
   // No artboard: another request from this wallet (a borrow, a repayment or
   // a withdrawal) is on its way (its deposit left the wallet, or may have),
-  // so a new one can't start yet.
+  // so a new one can't start yet. Its button cancels that request while its
+  // deposit hasn't arrived; else it tries again (the service may hold the
+  // lock without naming a request, or release it shortly).
   busy: {
     title: () => 'A request is already in progress',
-    text: () =>
-      'A previous borrow, repayment, withdrawal or collateral top-up from this wallet is still on its way. Wait for it to finish before starting a new one; nothing was sent for this one.',
-    button: 'Close',
+    text: ({ cancellable }) =>
+      cancellable
+        ? 'A previous borrow, repayment, withdrawal or collateral top-up from this wallet is still open and its deposit hasn’t arrived. Cancel it to start this one, or wait for it if you already sent the deposit. Nothing was sent for this one.'
+        : 'A previous borrow, repayment, withdrawal or collateral top-up from this wallet is still on its way, or the service hasn’t released it yet. Wait a few minutes, then try again; nothing was sent for this one.',
+    button: 'Cancel request',
     tone: 'error',
     step: 0,
   },

@@ -104,6 +104,13 @@ export type BorrowState =
       error: BorrowErrorKind;
       cause: unknown;
       step: BorrowPendingStep;
+      /**
+       * `busy`: the open execution that holds the wallet's lock, which
+       * `retry()` cancels ("Cancel request"); only one still awaiting its
+       * deposit (`showPrevious`, `cancellableGuardOf`), `undefined`
+       * otherwise.
+       */
+      blockingExecutionId?: string;
       /** `cancelDeclined`: the cancellation `retry()` asks for again. */
       declinedCancel?: {
         executionId: string;

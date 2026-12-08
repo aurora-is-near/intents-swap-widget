@@ -160,12 +160,12 @@ export const onRunFailed: Handler<'RUN_FAILED'> = (state, event, env) => {
   return fail(state.run, event.error, env);
 };
 
-export const onCancelled: Handler<'CANCELLED'> = (state, event) =>
+export const onCancelled: Handler<'CANCELLED'> = (state, event, env) =>
   isCurrentCancel(state, event.attempt, event.executionId)
-    ? afterCancel(state)
+    ? afterCancel(state, env)
     : stay(state);
 
-export const onCancelFailed: Handler<'CANCEL_FAILED'> = (state, event) => {
+export const onCancelFailed: Handler<'CANCEL_FAILED'> = (state, event, env) => {
   if (!isCurrentCancel(state, event.attempt, event.executionId)) {
     return stay(state);
   }
@@ -173,7 +173,7 @@ export const onCancelFailed: Handler<'CANCEL_FAILED'> = (state, event) => {
   // Any other failure (already gone, expired) counts as released: a run
   // it still blocks is then refused as `busy`.
   if (!isUserRejection(event.error)) {
-    return afterCancel(state);
+    return afterCancel(state, env);
   }
 
   const next: CancelNext =

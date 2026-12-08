@@ -12,6 +12,8 @@ const env: FlowEnv = {
   runnerSigned: false,
   runnerExecutionId: undefined,
   runnerIntermediary: undefined,
+  runnerFunded: false,
+  runnerCancelled: false,
   hasOnPrevious: true,
 };
 
@@ -110,5 +112,40 @@ describe('viewOf', () => {
         env,
       ),
     ).toMatchObject({ action: 'refresh', fundsWaiting: false });
+  });
+
+  it('offers Cancel request on busy only when the request in the way is known, else Try again', () => {
+    const busy = (blockingExecutionId?: string): BorrowState => ({
+      kind: 'error',
+      error: 'busy',
+      cause: undefined,
+      step: 0,
+      run: run(),
+      ...(blockingExecutionId ? { blockingExecutionId } : {}),
+    });
+
+    expect(viewOf(busy('exec-0'), env)).toMatchObject({
+      action: 'retry',
+      state: { kind: 'error', error: 'busy', cancellable: true },
+    });
+    expect(viewOf(busy(), env).action).toBe('retry');
+    expect(viewOf(busy(), env).state).not.toHaveProperty('cancellable');
+  });
+
+  it('keeps Cancel request on busy while the collateral waits', () => {
+    const waiting = (blockingExecutionId?: string): BorrowState => ({
+      kind: 'error',
+      error: 'busy',
+      cause: undefined,
+      step: 0,
+      run: run({ fundsWaiting: { intermediary: 'im-1' } }),
+      ...(blockingExecutionId ? { blockingExecutionId } : {}),
+    });
+
+    expect(viewOf(waiting('exec-0'), env)).toMatchObject({
+      action: 'retry',
+      fundsWaiting: true,
+    });
+    expect(viewOf(waiting(), env).action).toBe('retry');
   });
 });

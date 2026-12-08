@@ -102,8 +102,13 @@ export const drivePlanOf = (preview: Run['borrowed'] & object): DrivePlan =>
     ? { kind: 'runSteps', plan: preview.steps.plan }
     : { kind: 'run', plan: preview.preview.plan };
 
-/** A cancellation went through: forget the execution, then go on with `next`. */
-export const afterCancel = (state: Cancelling): Transition => {
+/**
+ * A cancellation went through: forget the execution, then go on with `next`.
+ * A re-quote with the collateral waiting is the steps-only retry, never a new
+ * bridge-in (which would spend the funds a second time); without what it is
+ * sized from, the run is left.
+ */
+export const afterCancel = (state: Cancelling, env: FlowEnv): Transition => {
   const { executionId, next } = state;
   const run: Run =
     state.run.executionId === executionId
@@ -130,6 +135,15 @@ export const afterCancel = (state: Cancelling): Transition => {
       state: { kind: 'signing', run },
       effects: [...effects, drive(run, next.drive)],
     };
+  }
+
+  if (isFundsWaiting(run, env)) {
+    const waiting = retryWaiting({ ...state, run }, env);
+
+    return withEffects(
+      waiting.state.kind === 'cancelling' ? leave(state) : waiting,
+      effects,
+    );
   }
 
   // Asked again: the cancellation may have outlived the quote.

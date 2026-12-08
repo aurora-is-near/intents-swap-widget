@@ -1,5 +1,6 @@
 import type { Execution } from '@aurora-is-near/intents-connect';
 
+import { AWAITING_FUNDS } from '../../stores/executionProgress';
 import { AAVE_BORROW_INTENT } from '../../utils/recipe';
 import { STATUS_STEP } from '../guards';
 import { attemptOf, freshRun } from '../state';
@@ -63,6 +64,15 @@ const isOtherIntent = (open: Execution) => {
 };
 
 /**
+ * A request in the way that can be cancelled ("Cancel request"): its deposit
+ * was not seen on chain, nor sent from this session. One whose deposit left
+ * the wallet is only waited for: deleting it would leave the funds without
+ * an execution to deliver them.
+ */
+const isCancellable = (open: Execution, known: ExecutionProgress | undefined) =>
+  AWAITING_FUNDS.has(open.status) && known?.depositSent !== true;
+
+/**
  * The previous borrow, still on its way, blocks a new one: it is shown and
  * tracked instead (`notifyPrevious` names it as the previous one). Without
  * an `onPrevious`, or when the request on its way is not a borrow (a
@@ -82,6 +92,7 @@ export const showPrevious = (
         error: 'busy',
         cause: undefined,
         step: 0,
+        ...(isCancellable(open, known) ? { blockingExecutionId: open.id } : {}),
       },
       effects: [],
     };

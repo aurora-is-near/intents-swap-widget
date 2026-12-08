@@ -45,6 +45,8 @@ export type BorrowDialogStep =
        */
       step?: BorrowPendingStep;
       action: BorrowRecoveryAction;
+      /** `busy`: `action` cancels the request in the way ("Cancel request"). */
+      cancellable?: boolean;
       /** The collateral arrived and waits; the borrow step failed. */
       fundsWaiting: boolean;
       /** While `fundsWaiting`: the execution, so the collateral can be found. */
@@ -110,6 +112,7 @@ export const getBorrowDialogStep = (
         step: state.step,
         fundsWaiting,
         ...(detail ? { detail } : {}),
+        ...(state.cancellable ? { cancellable: true } : {}),
         ...(fundsWaiting && fundsWaitingExecutionId
           ? { executionId: fundsWaitingExecutionId }
           : {}),

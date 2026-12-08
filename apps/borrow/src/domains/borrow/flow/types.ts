@@ -23,8 +23,10 @@ export type BorrowPendingStep = 0 | 1 | 2;
  *   and holds the wallet's in-flight lock, so it is cancelled at once.
  * - `previous`: an earlier one, never signed or never funded, blocks the
  *   borrow being confirmed; it is cancelled before the new one is created.
+ * - `blocking`: one on its way holds the lock (`busy`), and the user asked
+ *   to cancel it ("Cancel request"); the borrow is then quoted afresh.
  */
-export type BorrowCancelReason = 'declined' | 'previous';
+export type BorrowCancelReason = 'declined' | 'previous' | 'blocking';
 
 /**
  * Where a borrow is, for its dialogs:
@@ -66,6 +68,8 @@ export type BorrowFlowState =
   | {
       kind: 'error';
       error: BorrowErrorKind;
+      /** `busy`: the request in the way can be cancelled ("Cancel request"). */
+      cancellable?: boolean;
       cause: unknown;
       step: BorrowPendingStep;
     };

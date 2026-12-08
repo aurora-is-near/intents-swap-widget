@@ -82,6 +82,13 @@ export type FlowEnv = {
   runnerExecutionId: string | undefined;
   /** The runner's execution's intermediary, where waiting collateral sits. */
   runnerIntermediary: string | undefined;
+  /**
+   * The runner's execution's deposit left the wallet (this session saw it
+   * sent) or was seen on chain (its status is past `DEPOSIT_PENDING`).
+   */
+  runnerFunded: boolean;
+  /** The runner's execution was cancelled from this session (`markCancelled`). */
+  runnerCancelled: boolean;
   /** `onPrevious` is given: a previous borrow on its way is shown, not refused as `busy`. */
   hasOnPrevious: boolean;
 };

@@ -65,8 +65,24 @@ export const forgetProgress = (
   }
 };
 
+/**
+ * Executions cancelled from this session, by id (a UUID, unique across
+ * wallets). The runner may still be unwinding one, and name it as the
+ * request in the way: it is not offered for cancelling again.
+ */
+const cancelled = new Set<string>();
+
+export const markCancelled = (executionId: string) => {
+  cancelled.add(executionId);
+};
+
+export const wasCancelled = (executionId: string) => cancelled.has(executionId);
+
 /** For tests. */
-export const clearAllProgress = () => progress.clear();
+export const clearAllProgress = () => {
+  progress.clear();
+  cancelled.clear();
+};
 
 /** Before the deposit was seen on chain: it may still have to be sent. */
 export const AWAITING_FUNDS: ReadonlySet<ExecutionStatus> = new Set([

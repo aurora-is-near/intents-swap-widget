@@ -5,7 +5,7 @@ import {
 
 import { isFundsWaiting, isSigned, isTerminal } from '../guards';
 import { toPending } from './progress';
-import { previewAnd, retryWaiting } from './restart';
+import { previewAnd, requote, retryWaiting } from './restart';
 import { drive, stay, withEffects } from './shared';
 import type { FlowEnv } from '../events';
 import type { BorrowState } from '../state';
@@ -13,7 +13,7 @@ import type { Handler, Transition } from './shared';
 
 /*
  * `RETRY` from an error: the one way back that fits what was signed, sent
- * or declined.
+ * or declined, or the cancellation of the request in the way (`busy`).
  */
 
 type Failed = Extract<BorrowState, { kind: 'error' }>;
@@ -39,6 +39,27 @@ const cancelAgain = (
       executionId: declined.executionId,
     },
   ],
+});
+
+/**
+ * `busy`: the user asked to cancel the request holding the wallet's lock
+ * ("Cancel request"). Once it is gone the borrow is quoted afresh, back to
+ * confirm: the wallet is not prompted again without the user's say.
+ */
+const cancelBlocking = (
+  state: Failed,
+  executionId: string,
+  env: FlowEnv,
+): Transition => ({
+  state: {
+    kind: 'cancelling',
+    run: { ...state.run, confirmed: false },
+    executionId,
+    owner: env.wallet,
+    reason: 'blocking',
+    next: { kind: 'requote' },
+  },
+  effects: [{ type: 'cancel', attempt: state.run.attempt, executionId }],
 });
 
 /** Only the deposit transfer failed: the execution itself is signed. */
@@ -74,10 +95,20 @@ const keepWatching = (state: Failed, env: FlowEnv): Transition => {
 };
 
 const retryFailed = (state: Failed, env: FlowEnv): Transition => {
-  const { run, declinedCancel } = state;
+  const { run, declinedCancel, blockingExecutionId } = state;
 
   if (state.error === 'cancelDeclined' && declinedCancel) {
     return cancelAgain(state, declinedCancel, env);
+  }
+
+  if (state.error === 'busy') {
+    // Refused before this run created or signed anything, whatever the
+    // runner's own execution is: Try again quotes it afresh back to confirm
+    // (the steps-only retry while funds wait), never resuming that other
+    // execution, and is refused again while the lock holds.
+    return blockingExecutionId
+      ? cancelBlocking(state, blockingExecutionId, env)
+      : requote(state, env);
   }
 
   if (isFundsWaiting(run, env)) {

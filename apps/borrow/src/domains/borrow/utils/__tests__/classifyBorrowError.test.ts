@@ -249,7 +249,7 @@ describe('borrowRecoveryAction', () => {
     ['rejected', 'retry'],
     ['depositRejected', 'retry'],
     ['cancelDeclined', 'retry'],
-    ['busy', 'close'],
+    ['busy', 'retry'],
     ['noGas', 'retry'],
     ['quoteMoved', 'refresh'],
     ['priceMoved', 'refresh'],

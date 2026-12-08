@@ -1,5 +1,6 @@
 import { assertNever } from '@/utils/assertNever';
 
+import { markCancelled } from '../../stores/executionProgress';
 import type { BorrowEvent } from '../../flow/events';
 import type { DriveHow } from '../../flow/state';
 import type { EffectContext, EffectHandlers } from './context';
@@ -81,12 +82,15 @@ export const runnerEffects = ({
       runner()
         .cancel(effect.executionId)
         .then(
-          () =>
-            dispatch({
+          () => {
+            markCancelled(effect.executionId);
+
+            return dispatch({
               type: 'CANCELLED',
               attempt: effect.attempt,
               executionId: effect.executionId,
-            }),
+            });
+          },
           (error: unknown) =>
             dispatch({
               type: 'CANCEL_FAILED',

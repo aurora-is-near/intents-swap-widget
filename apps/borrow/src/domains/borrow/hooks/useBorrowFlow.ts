@@ -11,7 +11,11 @@ import { useWallet } from '@/domains/wallet/hooks/useWallet';
 import { initialState } from '../flow/state';
 import { transition } from '../flow/transition';
 import { viewOf } from '../flow/view';
-import { progressOf } from '../stores/executionProgress';
+import {
+  AWAITING_FUNDS,
+  progressOf,
+  wasCancelled,
+} from '../stores/executionProgress';
 import { pageEffects } from './effects/pageEffects';
 import { quoteEffects } from './effects/quoteEffects';
 import { runnerEffects } from './effects/runnerEffects';
@@ -160,12 +164,21 @@ export const useBorrowFlow = ({
 
   const envNow = (): FlowEnv => {
     const { current } = executionRef;
+    const owner = latest.current.wallet;
+    const runnerStatus = current?.execution?.status;
+    const runnerExecutionId = current?.executionId;
 
     return {
-      wallet: latest.current.wallet,
+      wallet: owner,
       runnerSigned: current?.hasSubmittedSignature === true,
-      runnerExecutionId: current?.executionId,
+      runnerExecutionId,
       runnerIntermediary: current?.execution?.details.intermediaryAddress,
+      runnerFunded:
+        (runnerStatus !== undefined && !AWAITING_FUNDS.has(runnerStatus)) ||
+        (runnerExecutionId !== undefined &&
+          progressOf(owner, runnerExecutionId)?.depositSent === true),
+      runnerCancelled:
+        runnerExecutionId !== undefined && wasCancelled(runnerExecutionId),
       hasOnPrevious: latest.current.callbacks.onPrevious !== undefined,
     };
   };

@@ -35,6 +35,7 @@ import {
   clearAllProgress,
   markCreated,
   markDepositSent,
+  wasCancelled,
 } from '../../stores/executionProgress';
 import { BORROW_DELAYED_AFTER_MS } from '../../utils/classifyBorrowError';
 import { useBorrowFlow } from '../useBorrowFlow';
@@ -87,6 +88,8 @@ vi.mock('@aurora-is-near/intents-connect/react', () => ({
 }));
 
 const EXECUTION_ID = 'exec-1';
+// An execution this run did not start, still holding the wallet's lock.
+const OTHER_ID = 'exec-0';
 
 const succeeded = (): Execution => ({
   ...dryExecution(),
@@ -494,7 +497,61 @@ describe('useBorrowFlow', () => {
         kind: 'error',
         error: 'busy',
       });
-      expect(result.current.action).toBe('close');
+      // Not the runner's own execution: whether its deposit left is unknown,
+      // so only Try again.
+      expect(result.current.state).not.toHaveProperty('cancellable');
+      expect(result.current.action).toBe('retry');
+    });
+
+    it('offers to cancel the runner’s own unfunded request on a wallet-lock guard', async () => {
+      const { result } = renderFlow();
+
+      exec().executionId = OTHER_ID;
+
+      await confirmFailing(
+        result,
+        new GuardError('EXECUTION_IN_FLIGHT', 'another execution is live', {
+          executionId: OTHER_ID,
+        }),
+      );
+
+      expect(result.current.state).toMatchObject({
+        kind: 'error',
+        error: 'busy',
+        cancellable: true,
+      });
+      expect(result.current.action).toBe('retry');
+
+      await act(async () => {
+        await result.current.retry();
+      });
+
+      expect(exec().cancel).toHaveBeenCalledWith(OTHER_ID);
+      // Recorded: a guard that still names it, while the runner unwinds it,
+      // doesn't offer to cancel it again.
+      expect(wasCancelled(OTHER_ID)).toBe(true);
+    });
+
+    it('only waits for the runner’s request on a wallet-lock guard once its deposit is seen', async () => {
+      const { result } = renderFlow();
+
+      exec().executionId = OTHER_ID;
+      exec().execution = {
+        ...dryExecution(),
+        id: OTHER_ID,
+        status: 'DEPOSIT_PROCESSING',
+      };
+
+      await confirmFailing(
+        result,
+        new GuardError('EXECUTION_IN_FLIGHT', 'another execution is live', {
+          executionId: OTHER_ID,
+        }),
+      );
+
+      expect(result.current.state).toMatchObject({ error: 'busy' });
+      expect(result.current.state).not.toHaveProperty('cancellable');
+      expect(result.current.action).toBe('retry');
     });
 
     describe('when the borrow step failed after the collateral arrived', () => {
@@ -1347,8 +1404,6 @@ describe('useBorrowFlow', () => {
   });
 
   describe('the wallet lock, when a borrow is confirmed', () => {
-    const OTHER_ID = 'exec-0';
-
     /** An open execution of the wallet, as `listExecutions` lists it. */
     const open = (
       status: Execution['status'],
@@ -1437,7 +1492,9 @@ describe('useBorrowFlow', () => {
         kind: 'error',
         error: 'busy',
       });
-      expect(result.current.action).toBe('close');
+      // Its deposit left the wallet: never cancelled, only tried again.
+      expect(result.current.state).not.toHaveProperty('cancellable');
+      expect(result.current.action).toBe('retry');
     });
 
     it('waits for a signed one this session knows nothing of (a reload)', async () => {
@@ -1447,6 +1504,14 @@ describe('useBorrowFlow', () => {
 
       expect(exec().cancel).not.toHaveBeenCalled();
       expect(result.current.state).toMatchObject({ error: 'busy' });
+      // Its deposit hasn't arrived: Cancel request, at the user's say.
+      expect(result.current.state).toMatchObject({ cancellable: true });
+      expect(result.current.action).toBe('retry');
+
+      await act(() => result.current.retry());
+
+      expect(exec().cancel).toHaveBeenCalledExactlyOnceWith(OTHER_ID);
+      expect(exec().run).not.toHaveBeenCalled();
     });
 
     it('waits for one whose deposit was seen', async () => {

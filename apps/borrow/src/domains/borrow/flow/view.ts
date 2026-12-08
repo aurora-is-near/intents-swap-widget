@@ -54,6 +54,7 @@ const FLOW_STATES: { [K in BorrowState['kind']]: FlowStateView<K> } = {
     error: state.error,
     cause: state.cause,
     step: state.step,
+    ...(state.blockingExecutionId === undefined ? {} : { cancellable: true }),
   }),
 };
 
@@ -83,7 +84,12 @@ export const viewOf = (state: BorrowState, env: FlowEnv): BorrowFlowView => {
 
   let action: BorrowRecoveryAction | undefined;
 
-  if (fundsWaiting && flow.kind === 'error') {
+  if (state.kind === 'error' && state.error === 'busy') {
+    // Cancel request, funds waiting or not (its cancellation re-quotes the
+    // steps-only retry then). With nothing to cancel (the service holds the
+    // lock but names no request), Try again once it is released.
+    action = 'retry';
+  } else if (fundsWaiting && flow.kind === 'error') {
     // Only the steps-only retry is offered, or a reconnect that leads back
     // to it: every other action would bridge the funds in again. Restored
     // without the form, unexplained (such as nothing waiting any more), or

@@ -25,6 +25,8 @@ const env = (overrides: Partial<FlowEnv> = {}): FlowEnv => ({
   runnerSigned: false,
   runnerExecutionId: undefined,
   runnerIntermediary: undefined,
+  runnerFunded: false,
+  runnerCancelled: false,
   hasOnPrevious: true,
   ...overrides,
 });
@@ -190,6 +192,197 @@ describe('transition: the wallet lock', () => {
     expect(effects).not.toContainEqual(
       expect.objectContaining({ type: 'notifyPrevious' }),
     );
+  });
+
+  describe('Cancel request, on busy', () => {
+    const busy = () =>
+      step(
+        checking('quote'),
+        listed(open('DEPOSIT_PENDING', true)),
+        env({ hasOnPrevious: false }),
+      ).state;
+
+    it('keeps the request in the way, so it can be cancelled', () => {
+      expect(busy()).toMatchObject({
+        kind: 'error',
+        error: 'busy',
+        blockingExecutionId: OTHER,
+      });
+    });
+
+    it('offers no cancel for a request whose deposit was seen or sent', () => {
+      const funded = step(
+        checking('quote'),
+        listed(open('DEPOSIT_PROCESSING', true)),
+        env({ hasOnPrevious: false }),
+      ).state;
+
+      const sent = step(
+        checking('quote'),
+        listed(open('DEPOSIT_PENDING', true), 'DEPOSIT_PROCESSING'),
+        env({ hasOnPrevious: false }),
+      ).state;
+
+      expect(funded).toMatchObject({ kind: 'error', error: 'busy' });
+      expect(funded).not.toHaveProperty('blockingExecutionId');
+      expect(sent).toMatchObject({ kind: 'error', error: 'busy' });
+      expect(sent).not.toHaveProperty('blockingExecutionId');
+    });
+
+    describe('for a wallet-lock guard', () => {
+      const guarded = (overrides: Partial<FlowEnv>) =>
+        step(
+          { kind: 'signing', run: run() },
+          {
+            type: 'RUN_FAILED',
+            attempt: 1,
+            error: new GuardError('EXECUTION_IN_FLIGHT', 'in flight', {
+              executionId: OTHER,
+            }),
+          },
+          env(overrides),
+        ).state;
+
+      it('keeps the runner’s own request while its deposit hasn’t left', () => {
+        expect(guarded({ runnerExecutionId: OTHER })).toMatchObject({
+          kind: 'error',
+          error: 'busy',
+          blockingExecutionId: OTHER,
+        });
+      });
+
+      it('offers no cancel once the runner’s request is funded', () => {
+        const state = guarded({ runnerExecutionId: OTHER, runnerFunded: true });
+
+        expect(state).toMatchObject({ kind: 'error', error: 'busy' });
+        expect(state).not.toHaveProperty('blockingExecutionId');
+      });
+
+      it('offers no cancel for one already cancelled, still unwinding', () => {
+        const state = guarded({
+          runnerExecutionId: OTHER,
+          runnerCancelled: true,
+        });
+
+        expect(state).toMatchObject({ kind: 'error', error: 'busy' });
+        expect(state).not.toHaveProperty('blockingExecutionId');
+      });
+
+      it('offers no cancel for a request the runner isn’t driving', () => {
+        const state = guarded({ runnerExecutionId: EXEC });
+
+        expect(state).toMatchObject({ kind: 'error', error: 'busy' });
+        expect(state).not.toHaveProperty('blockingExecutionId');
+      });
+    });
+
+    it('re-quotes the steps-only retry after it, never a new bridge-in, while funds wait', () => {
+      const waiting: BorrowState = {
+        kind: 'error',
+        run: run({ fundsWaiting: { intermediary: 'im-1' } }),
+        error: 'busy',
+        cause: undefined,
+        step: 0,
+        blockingExecutionId: OTHER,
+      };
+
+      const { state, effects } = steps(waiting, [
+        { type: 'RETRY' },
+        { type: 'CANCELLED', attempt: 1, executionId: OTHER },
+      ]);
+
+      expect(state).toMatchObject({ kind: 'quoting', run: { attempt: 2 } });
+      expect(effects).not.toContainEqual(
+        expect.objectContaining({ type: 'quote' }),
+      );
+      expect(effects).toContainEqual({
+        type: 'quoteSteps',
+        attempt: 2,
+        input: INPUT,
+        intermediary: 'im-1',
+      });
+    });
+
+    it('asks the wallet to cancel it, then quotes afresh to confirm', () => {
+      const { state, effects } = step(busy(), { type: 'RETRY' });
+
+      expect(state).toMatchObject({
+        kind: 'cancelling',
+        executionId: OTHER,
+        reason: 'blocking',
+        run: { confirmed: false },
+      });
+      expect(effects).toEqual([
+        { type: 'cancel', attempt: 1, executionId: OTHER },
+      ]);
+
+      const after = step(state, {
+        type: 'CANCELLED',
+        attempt: 1,
+        executionId: OTHER,
+      });
+
+      expect(after.state).toMatchObject({
+        kind: 'checking',
+        then: { kind: 'quote', runAfter: false },
+      });
+      expect(after.effects).toContainEqual({
+        type: 'notifySettled',
+        executionId: OTHER,
+      });
+    });
+
+    it('tries again when it does not know what to cancel, cancelling nothing', () => {
+      const unknown: BorrowState = {
+        kind: 'error',
+        run: run(),
+        error: 'busy',
+        cause: undefined,
+        step: 0,
+      };
+
+      const { state, effects } = step(unknown, { type: 'RETRY' });
+
+      // Checks the lock afresh, then quotes back to confirm: the fresh
+      // figures are shown before the wallet is asked again.
+      expect(state).toMatchObject({
+        kind: 'checking',
+        run: { attempt: 2, confirmed: false },
+        then: { kind: 'quote', runAfter: false },
+      });
+      expect(effects.map((effect) => effect.type)).toEqual([
+        'clearDelay',
+        'listOpen',
+      ]);
+    });
+
+    it('never resumes the runner’s own signed execution on Try again', () => {
+      const unknown: BorrowState = {
+        kind: 'error',
+        run: run(),
+        error: 'busy',
+        cause: undefined,
+        step: 0,
+      };
+
+      const { state, effects } = step(
+        unknown,
+        { type: 'RETRY' },
+        env({
+          runnerSigned: true,
+          runnerExecutionId: OTHER,
+          runnerFunded: true,
+        }),
+      );
+
+      expect(state).toMatchObject({
+        kind: 'checking',
+        then: { kind: 'quote', runAfter: false },
+      });
+      expect(effects).not.toContainEqual(
+        expect.objectContaining({ type: 'drive' }),
+      );
+    });
   });
 
   it('quotes over an abandoned one, and cancels it only at Confirm', () => {

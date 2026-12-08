@@ -77,6 +77,7 @@ function ConfirmActions({
 function ErrorActions({
   error,
   fundsWaiting,
+  cancellable,
   action,
   onAction,
   onCancel,
@@ -84,22 +85,29 @@ function ErrorActions({
 }: {
   error: BorrowErrorKind;
   fundsWaiting: boolean;
+  cancellable: boolean;
   action: BorrowRecoveryAction;
 } & Pick<BorrowDialogHandlers, 'onAction' | 'onCancel' | 'onViewPosition'>) {
   const copy = getErrorCopy(error);
   const warn = copy.tone === 'warn';
+  // Busy's button cancels the request on its way ("Cancel request"), or
+  // tries again when there's none to cancel, so "Cancel" would read as that
+  // too: the link only closes, and says so.
+  const busy = error === 'busy';
+  const link = busy ? 'Close' : 'Cancel';
+  const ownLabel = busy
+    ? cancellable
+    : action === borrowRecoveryAction(error) && !fundsWaiting;
 
   return (
     <>
       <Button className="mt-5" onClick={() => onAction(action)}>
-        {action === borrowRecoveryAction(error) && !fundsWaiting
-          ? copy.button
-          : ACTION_LABEL[action]}
+        {ownLabel ? copy.button : ACTION_LABEL[action]}
       </Button>
       <div className="mt-3 text-center">
         <Button variant="link" onClick={warn ? onViewPosition : onCancel}>
           {/* Line 1513. */}
-          {warn ? 'Go to my positions' : 'Cancel'}
+          {warn ? 'Go to my positions' : link}
         </Button>
       </div>
     </>
@@ -156,6 +164,7 @@ export function BorrowDialogFooter({
       return (
         <ErrorActions
           action={step.action}
+          cancellable={step.cancellable === true}
           error={step.error}
           fundsWaiting={step.fundsWaiting}
           onAction={onAction}

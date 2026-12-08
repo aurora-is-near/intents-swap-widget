@@ -21,23 +21,30 @@ const CANCEL_COPY: Record<BorrowCancelReason, { title: string; text: string }> =
       title: 'Cancel your earlier request first',
       text: 'An earlier borrow request from this wallet was never completed and blocks this one. Confirm its cancellation in your wallet, then sign the new request. Nothing was sent for it.',
     },
+    blocking: {
+      title: 'Cancel the request in progress',
+      text: 'Confirm the cancellation in your wallet. Once it’s cancelled, this loan is quoted again for you to review and sign.',
+    },
   };
 
 /** Lines 984–995: the error or warning block, 16px above the rows. */
 function ErrorBanner({
   error,
   fundsWaiting,
+  cancellable,
   errorContext,
   detail,
 }: {
   error: BorrowErrorKind;
   fundsWaiting: boolean;
+  /** `busy`: its button cancels the request in the way. */
+  cancellable: boolean;
   errorContext: Summary['errorContext'];
   /** The API's own reason, shown instead of the kind's text. */
   detail?: string;
 }) {
   const copy = getErrorCopy(error);
-  const context = { ...errorContext, fundsWaiting };
+  const context = { ...errorContext, fundsWaiting, cancellable };
 
   return (
     <Banner
@@ -65,6 +72,7 @@ export function StepBanner({
   if (step.kind === 'error') {
     return (
       <ErrorBanner
+        cancellable={step.cancellable === true}
         detail={step.detail}
         error={step.error}
         errorContext={errorContext}

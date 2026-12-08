@@ -1,7 +1,7 @@
 import { deriveExecutionRecovery } from '@aurora-is-near/intents-connect';
 
 import { classifyBorrowError } from '../../utils/classifyBorrowError';
-import { isDeclinedSignature } from '../guards';
+import { cancellableGuardOf, isDeclinedSignature } from '../guards';
 import { updateRun } from '../state';
 import { CLEAR_DELAY, settledEffects, stay } from './shared';
 import type { BorrowEffect, FlowEnv } from '../events';
@@ -120,6 +120,8 @@ export const fail = (run: Run, error: unknown, env: FlowEnv): Transition => {
     });
   }
 
+  const blocking = cancellableGuardOf(error, env);
+
   return {
     state: {
       kind: 'error',
@@ -129,6 +131,7 @@ export const fail = (run: Run, error: unknown, env: FlowEnv): Transition => {
       }),
       cause: error,
       step: stopped.step,
+      ...(blocking ? { blockingExecutionId: blocking } : {}),
     },
     effects,
   };

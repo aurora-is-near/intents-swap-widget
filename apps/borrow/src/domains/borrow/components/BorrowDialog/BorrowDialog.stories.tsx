@@ -163,6 +163,10 @@ export const CancellingPrevious = withStep({
   kind: 'cancelling',
   reason: 'previous',
 });
+export const CancellingBlocking = withStep({
+  kind: 'cancelling',
+  reason: 'blocking',
+});
 
 export const Done = withStep({ kind: 'done' });
 
@@ -171,7 +175,16 @@ export const Done = withStep({ kind: 'done' });
 export const ErrorRejected = errorStory('rejected', 'retry');
 export const ErrorDepositRejected = errorStory('depositRejected', 'retry');
 export const ErrorCancelDeclined = errorStory('cancelDeclined', 'retry');
-export const ErrorBusy = errorStory('busy', 'close');
+/** Busy, its request still awaiting its deposit: Cancel request. */
+export const ErrorBusy = withStep({
+  kind: 'error',
+  error: 'busy',
+  action: 'retry',
+  cancellable: true,
+  fundsWaiting: false,
+});
+/** Busy with nothing known to cancel: Try again. */
+export const ErrorBusyUnknownRequest = errorStory('busy', 'retry');
 export const ErrorWalletDisconnected = errorStory(
   'walletDisconnected',
   'reconnect',

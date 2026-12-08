@@ -45,12 +45,14 @@ const FIGURES: BorrowPreviewFigures = {
   ltvBps: 5001n,
 };
 
-const stateOf = (error: BorrowErrorKind) =>
+/** Busy's request in the way is known and can be cancelled, unless told not. */
+const stateOf = (error: BorrowErrorKind, cancellable = error === 'busy') =>
   ({
     kind: 'error',
     error,
     cause: undefined,
     step: getErrorCopy(error).step,
+    ...(cancellable ? { cancellable } : {}),
   }) as const;
 
 const renderError = (error: BorrowErrorKind, withFigures = true) => {
@@ -82,7 +84,7 @@ const CASES: [
   ['rejected', 'Signature rejected', 'Try again', 'retry'],
   ['depositRejected', 'Deposit not sent', 'Send deposit', 'retry'],
   ['cancelDeclined', 'Request still open', 'Confirm cancellation', 'retry'],
-  ['busy', 'A request is already in progress', 'Close', 'close'],
+  ['busy', 'A request is already in progress', 'Cancel request', 'retry'],
   ['noGas', 'Not enough for the network fee', 'Try again', 'retry'],
   ['quoteMoved', 'Quote changed', 'Refresh quote', 'refresh'],
   ['priceMoved', 'Collateral price moved', 'Refresh quote', 'refresh'],
@@ -113,6 +115,8 @@ describe('BorrowDialog error states', () => {
             collateralSymbol: 'WETH',
             borrowSymbol: 'USDC',
             marketName: 'Aave',
+            // Busy's button cancels the request in the way.
+            cancellable: error === 'busy',
           }),
         ),
       ).toBeInTheDocument();
@@ -127,6 +131,84 @@ describe('BorrowDialog error states', () => {
       expect(handlers.onAction).toHaveBeenCalledExactlyOnceWith(action);
     },
   );
+
+  it('busy: the link under Cancel request only closes, and says Close', async () => {
+    const user = userEvent.setup();
+    const handlers = renderError('busy');
+
+    expect(
+      screen.queryByRole('button', { name: 'Cancel' }),
+    ).not.toBeInTheDocument();
+
+    const [link] = screen
+      .getAllByRole('button', { name: 'Close' })
+      .filter((element) => !element.hasAttribute('aria-label'));
+
+    await user.click(link as HTMLElement);
+
+    expect(handlers.onCancel).toHaveBeenCalledOnce();
+    expect(handlers.onAction).not.toHaveBeenCalled();
+  });
+
+  it('busy while the collateral waits: still Cancel request, not Try again', () => {
+    render(
+      <BorrowDialog
+        figures={FIGURES}
+        loan={LOAN}
+        step={getBorrowDialogStep(stateOf('busy'), 'retry', true)}
+        onAction={vi.fn()}
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+        onViewPosition={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Cancel request' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Try again' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('busy with nothing known to cancel: Try again, and Close under it', async () => {
+    const user = userEvent.setup();
+    const handlers = {
+      onConfirm: vi.fn(),
+      onCancel: vi.fn(),
+      onViewPosition: vi.fn(),
+      onAction: vi.fn(),
+    };
+
+    render(
+      <BorrowDialog
+        figures={FIGURES}
+        loan={LOAN}
+        step={getBorrowDialogStep(stateOf('busy', false), 'retry')}
+        {...handlers}
+      />,
+    );
+
+    expect(
+      screen.queryByRole('button', { name: 'Cancel request' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(getErrorCopy('busy').text({ ...LOAN_CONTEXT })),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Cancel it/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(handlers.onAction).toHaveBeenCalledExactlyOnceWith('retry');
+
+    const [link] = screen
+      .getAllByRole('button', { name: 'Close' })
+      .filter((element) => !element.hasAttribute('aria-label'));
+
+    await user.click(link as HTMLElement);
+
+    expect(handlers.onCancel).toHaveBeenCalledOnce();
+  });
 
   it('pairUnsupported: says the pair is no longer supported, and closes', async () => {
     const user = userEvent.setup();
