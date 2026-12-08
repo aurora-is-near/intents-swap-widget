@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/config', () => ({
+  ALCHEMY_API_KEY: 'alchemy-key',
   intentsConnectApi: mocks.api,
   intentsApi: mocks.intentsApi,
 }));
@@ -47,6 +48,8 @@ describe('IntentsConnectWalletProvider', () => {
 
     expect(screen.getByText('app')).toBeInTheDocument();
     expect(mocks.providerProps.at(-1)).toEqual({
+      // Wallet balances are read through Alchemy.
+      alchemyApiKey: 'alchemy-key',
       api: mocks.api,
       // The borrow flow cancels a declined signature itself, explaining it.
       autoCancelOnSignatureRejection: false,

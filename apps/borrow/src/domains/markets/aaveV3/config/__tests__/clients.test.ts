@@ -30,9 +30,10 @@ describe('getClient', () => {
     },
   );
 
-  it('uses the publicnode RPCs by default', async () => {
+  it('uses the publicnode RPCs by default, without an Alchemy key', async () => {
     vi.stubEnv('VITE_RPC_URL_BASE', '');
     vi.stubEnv('VITE_RPC_URL_ARB', '');
+    vi.stubEnv('VITE_ALCHEMY_API_KEY', '');
 
     const { getClient } = await loadClients();
 

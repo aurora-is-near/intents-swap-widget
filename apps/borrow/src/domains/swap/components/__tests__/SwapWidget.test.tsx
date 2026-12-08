@@ -44,6 +44,11 @@ vi.mock('@aurora-is-near/ui-kit', () => ({
   useTheme: () => ({ theme: 'light' }),
 }));
 
+vi.mock('@/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config')>()),
+  ALCHEMY_API_KEY: 'alchemy-key',
+}));
+
 vi.mock('@/domains/wallet/hooks/useWallet', () => ({
   useWallet: () => wallet,
 }));
@@ -70,6 +75,10 @@ describe('SwapWidget', () => {
       expect(configFor(mode).confidentialMode).toBe(mode);
     },
   );
+
+  it('reads balances through Alchemy with the app’s key', () => {
+    expect(configFor('confidential').alchemyApiKey).toBe('alchemy-key');
+  });
 
   it('hands the widget the connected wallet', () => {
     const config = configFor('confidential');

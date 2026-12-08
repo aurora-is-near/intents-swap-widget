@@ -15,6 +15,8 @@ interface ImportMetaEnv {
   readonly VITE_RPC_URL_POL?: string;
   /** The API key (public): Intents Connect create calls and balances. */
   readonly VITE_INTENTS_API_KEY?: string;
+  /** Alchemy key (public): wallet balances and Aave market reads; public RPCs when unset. */
+  readonly VITE_ALCHEMY_API_KEY?: string;
   /** Dev only: an address whose positions My positions shows instead. */
   readonly VITE_DEBUG_POSITIONS_OWNER?: string;
   /** Dev only: the `aave-v3-repay` pin to use, as `id@version#sha256`. */

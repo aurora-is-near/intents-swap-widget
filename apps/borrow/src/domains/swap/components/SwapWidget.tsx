@@ -16,7 +16,7 @@ import type {
   WidgetConfig,
 } from '@aurora-is-near/intents-swap-widget';
 
-import { INTENTS_API_KEY } from '@/config';
+import { ALCHEMY_API_KEY, INTENTS_API_KEY } from '@/config';
 import { useConnectWallet } from '@/domains/wallet/hooks/useConnectWallet';
 import { useWallet } from '@/domains/wallet/hooks/useWallet';
 
@@ -40,6 +40,9 @@ export function SwapWidget({ mode }: SwapWidgetProps) {
   const config = useMemo<Partial<WidgetConfig>>(
     () => ({
       apiKey: INTENTS_API_KEY,
+      // With a key, EVM and Solana balances come from Alchemy; unset, from
+      // the widget's public RPCs.
+      alchemyApiKey: ALCHEMY_API_KEY,
       confidentialMode: mode,
       connectedWallets: { default: address ?? null },
       intentsAccountType: family ?? undefined,

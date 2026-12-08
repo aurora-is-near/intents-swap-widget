@@ -69,15 +69,66 @@ describe('REOWN_PROJECT_ID', () => {
   });
 });
 
+describe('ALCHEMY_API_KEY', () => {
+  it('reads VITE_ALCHEMY_API_KEY, trimmed', async () => {
+    vi.stubEnv('VITE_ALCHEMY_API_KEY', ' alchemy-key ');
+
+    expect((await loadConfig()).ALCHEMY_API_KEY).toBe('alchemy-key');
+  });
+
+  it('is undefined when unset', async () => {
+    vi.stubEnv('VITE_ALCHEMY_API_KEY', '');
+
+    expect((await loadConfig()).ALCHEMY_API_KEY).toBeUndefined();
+  });
+});
+
 describe('RPC URLs', () => {
-  it('fall back to the publicnode defaults when unset', async () => {
+  const unsetRpcs = () => {
     vi.stubEnv('VITE_RPC_URL_BASE', '');
     vi.stubEnv('VITE_RPC_URL_ARB', '');
+    vi.stubEnv('VITE_RPC_URL_POL', '');
+  };
+
+  it('fall back to the publicnode defaults when unset', async () => {
+    unsetRpcs();
+    vi.stubEnv('VITE_ALCHEMY_API_KEY', '');
 
     const { RPC_URLS } = await loadConfig();
 
     expect(RPC_URLS[8453]).toBe('https://base-rpc.publicnode.com');
     expect(RPC_URLS[42161]).toBe('https://arbitrum-one-rpc.publicnode.com');
+    expect(RPC_URLS[137]).toBe('https://polygon-bor-rpc.publicnode.com');
+  });
+
+  it('use the Alchemy nodes with an Alchemy key', async () => {
+    unsetRpcs();
+    vi.stubEnv('VITE_ALCHEMY_API_KEY', 'alchemy-key');
+
+    const { RPC_URLS } = await loadConfig();
+
+    expect(RPC_URLS[8453]).toBe(
+      'https://base-mainnet.g.alchemy.com/v2/alchemy-key',
+    );
+    expect(RPC_URLS[42161]).toBe(
+      'https://arb-mainnet.g.alchemy.com/v2/alchemy-key',
+    );
+    expect(RPC_URLS[137]).toBe(
+      'https://polygon-mainnet.g.alchemy.com/v2/alchemy-key',
+    );
+  });
+
+  it('keep a VITE_RPC_URL_* over the Alchemy node', async () => {
+    unsetRpcs();
+    vi.stubEnv('VITE_RPC_URL_POL', 'https://pol.example');
+    vi.stubEnv('VITE_ALCHEMY_API_KEY', 'alchemy-key');
+
+    const { RPC_URLS } = await loadConfig();
+
+    expect(RPC_URLS[137]).toBe('https://pol.example');
+    expect(RPC_URLS[8453]).toBe(
+      'https://base-mainnet.g.alchemy.com/v2/alchemy-key',
+    );
   });
 
   it('read VITE_RPC_URL_BASE and VITE_RPC_URL_ARB', async () => {

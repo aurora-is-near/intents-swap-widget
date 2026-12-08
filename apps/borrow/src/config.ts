@@ -63,24 +63,54 @@ if (!INTENTS_API_KEY) {
 }
 
 /**
- * Default read RPCs for the Aave markets: the publicnode endpoints the wallet
- * package also uses (`DEFAULT_RPC_OVERRIDES` in
+ * The Alchemy key, from `VITE_ALCHEMY_API_KEY`. Public: it ships in the
+ * bundle, in the URL path of each Alchemy call. With it, wallet balances are
+ * read through Alchemy's Portfolio API (the SDK's `useWalletBalances`, and
+ * the Swap tab's widget) and the Aave markets through its nodes
+ * (`RPC_URLS`). Unset, both use public RPCs, as before.
+ */
+export const ALCHEMY_API_KEY = readEnv(import.meta.env.VITE_ALCHEMY_API_KEY);
+
+/**
+ * Fallback read RPCs for the Aave markets, without an Alchemy key: the
+ * publicnode endpoints the wallet package also uses
+ * (`DEFAULT_RPC_OVERRIDES` in
  * `packages/intents-connect-wallet/src/connect/appkit/appkit.tsx`). Public
- * endpoints may rate-limit; production sets its own.
+ * endpoints may rate-limit.
  */
 const DEFAULT_RPC_URL_BASE = 'https://base-rpc.publicnode.com';
 const DEFAULT_RPC_URL_ARB = 'https://arbitrum-one-rpc.publicnode.com';
 const DEFAULT_RPC_URL_POL = 'https://polygon-bor-rpc.publicnode.com';
 
 /**
+ * A market chain's Alchemy node with `ALCHEMY_API_KEY`, as the Aave
+ * extension reads its reserves (`evmRpcUrl` in
+ * `apps/intents-connect-aave-ext/src/config.ts`); `undefined` without a key.
+ */
+const alchemyRpcUrl = (network: string): string | undefined =>
+  ALCHEMY_API_KEY
+    ? `https://${network}.g.alchemy.com/v2/${ALCHEMY_API_KEY}`
+    : undefined;
+
+/**
  * The markets' chains, by id, with the RPC Borrow reads each through: Base
  * (8453) from `VITE_RPC_URL_BASE`, Arbitrum One (42161) from
- * `VITE_RPC_URL_ARB`, Polygon (137) from `VITE_RPC_URL_POL`.
+ * `VITE_RPC_URL_ARB`, Polygon (137) from `VITE_RPC_URL_POL`; unset, the
+ * chain's Alchemy node with `ALCHEMY_API_KEY`, else publicnode.
  */
 export const RPC_URLS: Readonly<Record<number, string>> = {
-  8453: readEnv(import.meta.env.VITE_RPC_URL_BASE) ?? DEFAULT_RPC_URL_BASE,
-  42161: readEnv(import.meta.env.VITE_RPC_URL_ARB) ?? DEFAULT_RPC_URL_ARB,
-  137: readEnv(import.meta.env.VITE_RPC_URL_POL) ?? DEFAULT_RPC_URL_POL,
+  8453:
+    readEnv(import.meta.env.VITE_RPC_URL_BASE) ??
+    alchemyRpcUrl('base-mainnet') ??
+    DEFAULT_RPC_URL_BASE,
+  42161:
+    readEnv(import.meta.env.VITE_RPC_URL_ARB) ??
+    alchemyRpcUrl('arb-mainnet') ??
+    DEFAULT_RPC_URL_ARB,
+  137:
+    readEnv(import.meta.env.VITE_RPC_URL_POL) ??
+    alchemyRpcUrl('polygon-mainnet') ??
+    DEFAULT_RPC_URL_POL,
 };
 
 /**
