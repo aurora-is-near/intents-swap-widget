@@ -17,7 +17,7 @@ If you can't find an answer here, please [open an issue](https://github.com/auro
 
 **Causes & Solutions:**
 
-1. **Missing API key** - Without an Alchemy API key, the widget uses its configured RPCs for balance loading. When an Alchemy key is provided, Alchemy becomes the exclusive balance source for the chains it supports; configured RPCs remain available for other chains.
+1. **Missing API key** - Without an Alchemy API key, the widget uses its configured RPCs for balance loading. When an Alchemy key is provided, Alchemy becomes the balance source for the chains it supports; configured RPCs remain available for other chains, and take over Alchemy's chains while its request fails.
 
    ```tsx
    <SwapWidget
@@ -37,7 +37,7 @@ If you can't find an answer here, please [open an issue](https://github.com/auro
    />
    ```
 
-4. **RPC endpoint issues** - The widget retries failed RPC calls twice before giving up. If balances still fail, check network connectivity and RPC availability. An Alchemy request failure does not automatically fan out to public RPCs.
+4. **RPC endpoint issues** - The widget retries failed RPC calls twice before giving up. If balances still fail, check network connectivity and RPC availability. When the Alchemy request fails (after its retries), the chains it covers fall back to the configured RPCs until it answers again.
 
 ## Dependency Conflicts
 

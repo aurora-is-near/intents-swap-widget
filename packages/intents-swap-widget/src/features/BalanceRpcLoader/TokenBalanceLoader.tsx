@@ -7,6 +7,8 @@ import { useTokenBalanceRpc } from './useTokenBalanceRpc';
 import { WalletAddresses } from '../../types';
 
 type Props = {
+  /** The Alchemy query failed: its chains are read over RPC meanwhile. */
+  alchemyFailed: boolean;
   token: Token;
   rpcs: ChainRpcUrls;
   connectedWallets: WalletAddresses;
@@ -30,12 +32,19 @@ const TokenBalanceZeroLoader = ({
 };
 
 const TokenBalanceBaseLoader = memo(
-  ({ rpcs, token, connectedWallets, onBalancesLoaded }: Props) => {
+  ({
+    alchemyFailed,
+    rpcs,
+    token,
+    connectedWallets,
+    onBalancesLoaded,
+  }: Props) => {
     const {
       data: balance,
       isError,
       isFetched,
     } = useTokenBalanceRpc({
+      alchemyFailed,
       rpcs,
       token,
       connectedWallets,

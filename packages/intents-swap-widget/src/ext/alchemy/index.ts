@@ -11,6 +11,7 @@ import { parse } from './parse';
 import { createLoader } from './load';
 import { useConfig } from '../../config';
 import { getSupportedChains } from '../../utils/chains/getSupportedChains';
+import { ALCHEMY_BALANCES_QUERY } from './status';
 import { isAlchemySupportedChain } from './types';
 import type { AlchemyResponse } from './types';
 import type { Chains, WalletAddresses } from '../../types';
@@ -58,7 +59,8 @@ export const useAlchemyBalanceIntegration = ({
   const query = useInfiniteQuery<AlchemyResponse>({
     initialPageParam: null,
     enabled: !!isEnabled && !!alchemyApiKey,
-    queryKey: ['walletTokensBalance', connectedWallets, supportedChains],
+    // While it is in error, its chains are read over RPC (`useAlchemyFailed`).
+    queryKey: [ALCHEMY_BALANCES_QUERY, connectedWallets, supportedChains],
     queryFn: async ({ pageParam }) => {
       return createLoader({ alchemyApiKey })({
         pageParam: pageParam ? `${pageParam as string}` : null,

@@ -26,12 +26,19 @@ import { useWalletAddressForToken } from '@/hooks/useWalletAddressForToken';
 import { getBalanceSourceForChain } from './getBalanceSourceForChain';
 
 type Args = {
+  /** The Alchemy query failed: its chains are read over RPC meanwhile. */
+  alchemyFailed: boolean;
   token: Token;
   rpcs: ChainRpcUrls;
   connectedWallets: WalletAddresses;
 };
 
-export function useTokenBalanceRpc({ rpcs, token, connectedWallets }: Args) {
+export function useTokenBalanceRpc({
+  alchemyFailed,
+  rpcs,
+  token,
+  connectedWallets,
+}: Args) {
   const { tonCenterApiKey, alchemyApiKey, apiKey } = useConfig();
   const { supportedChains } = useSupportedChains();
   const { walletAddress } = useWalletAddressForToken(connectedWallets, token);
@@ -51,6 +58,7 @@ export function useTokenBalanceRpc({ rpcs, token, connectedWallets }: Args) {
 
   const balanceSource = getBalanceSourceForChain({
     alchemyApiKey,
+    alchemyFailed,
     chain: token.blockchain,
     rpcs,
   });

@@ -15,32 +15,30 @@ export const parse = (
 
   fetchedBalances.forEach((bal) => {
     let match: Token | undefined;
+    // The chain the balance is on: a contract address alone isn't enough, as
+    // the same address can be deployed on several chains (CREATE2, OFTs).
+    const blockchain = reversedChainsMap[bal.network];
+    const { tokenAddress } = bal;
 
-    if (bal.tokenAddress) {
-      match = tokensList.find((t) => {
-        if (!bal.tokenAddress) {
-          return false;
-        }
-
-        return (
-          t.contractAddress?.toLowerCase() === bal.tokenAddress.toLowerCase()
-        );
-      });
-    } else {
-      const blockchain = reversedChainsMap[bal.network];
-
-      if (blockchain) {
-        match = tokensList.find(
-          (t) =>
-            t.contractAddress == null &&
-            t.blockchain.toLowerCase() === blockchain.toLowerCase() &&
-            t.symbol.toLowerCase() ===
-              (isEvmChain(blockchain)
-                ? (EVM_CHAIN_BASE_TOKENS[blockchain] ?? blockchain)
-                : blockchain
-              ).toLowerCase(),
-        );
-      }
+    if (tokenAddress) {
+      match = blockchain
+        ? tokensList.find(
+            (t) =>
+              t.blockchain.toLowerCase() === blockchain.toLowerCase() &&
+              t.contractAddress?.toLowerCase() === tokenAddress.toLowerCase(),
+          )
+        : undefined;
+    } else if (blockchain) {
+      match = tokensList.find(
+        (t) =>
+          t.contractAddress == null &&
+          t.blockchain.toLowerCase() === blockchain.toLowerCase() &&
+          t.symbol.toLowerCase() ===
+            (isEvmChain(blockchain)
+              ? (EVM_CHAIN_BASE_TOKENS[blockchain] ?? blockchain)
+              : blockchain
+            ).toLowerCase(),
+      );
     }
 
     if (match) {

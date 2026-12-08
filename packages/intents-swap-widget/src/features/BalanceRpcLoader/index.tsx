@@ -12,6 +12,7 @@ import { useSupportedChains } from '../../hooks/useSupportedChains';
 import { useAllTokens } from '../../hooks/useAllTokens';
 import { TokenBalanceLoader } from './TokenBalanceLoader';
 import { getBalanceSourceForChain } from './getBalanceSourceForChain';
+import { useAlchemyFailed } from '../../ext/alchemy/status';
 
 type Props = {
   rpcs: ChainRpcUrls;
@@ -75,6 +76,7 @@ export const BalanceRpcLoader = ({ rpcs }: Props) => {
   const { ctx } = useUnsafeSnapshot();
   const { setWalletBalance } = useWalletBalance(connectedWallets);
   const sortedTokens = useMemo(() => sortTokensByPriority(tokens), [tokens]);
+  const alchemyFailed = useAlchemyFailed(connectedWallets);
 
   useEffect(() => {
     const stellarProvider = providers?.stellar;
@@ -112,6 +114,7 @@ export const BalanceRpcLoader = ({ rpcs }: Props) => {
     if (supportedChains.includes(tkn.blockchain)) {
       const balanceSource = getBalanceSourceForChain({
         alchemyApiKey,
+        alchemyFailed,
         chain: tkn.blockchain,
         rpcs,
       });
@@ -132,6 +135,7 @@ export const BalanceRpcLoader = ({ rpcs }: Props) => {
 
       return (
         <TokenBalanceLoader
+          alchemyFailed={alchemyFailed}
           rpcs={rpcs}
           token={tkn}
           connectedWallets={connectedWallets}
