@@ -6,6 +6,7 @@ import { createRoot, hydrateRoot } from 'react-dom/client';
 import { App } from '@/App';
 import { headOf } from '@/pageHead';
 import { createAppRouter } from '@/router';
+import { isBorrowOnInQuery } from '@/utils/borrowSection';
 import { isDebug } from '@/utils/debug';
 
 const rootElement = document.getElementById('root');
@@ -34,8 +35,14 @@ const app = (
 
 // A built page arrives prerendered (vite-plugins/prerender.ts): hydrate it so
 // its content stays in place, once the router has matched the route as the
-// prerender did. In dev, and on 404.html, #root is empty.
-if (rootElement.hasChildNodes()) {
+// prerender did. In dev, and on 404.html, #root is empty. Every page is
+// prerendered with the Borrow section off (`/` and `/positions` as the Swap
+// page they go to), so with `?borrow=true` the HTML doesn't match: it is
+// drawn afresh instead.
+if (isBorrowOnInQuery(window.location.search)) {
+  rootElement.replaceChildren();
+  createRoot(rootElement).render(app);
+} else if (rootElement.hasChildNodes()) {
   // The router's hydration mode, as TanStack's own client hydration sets it:
   // it then renders the same tree as on the server (no extra Suspense).
   router.ssr = { manifest: undefined };

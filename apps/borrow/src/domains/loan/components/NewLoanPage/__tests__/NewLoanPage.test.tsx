@@ -15,6 +15,7 @@ import { dryExecution, dryPreview } from '@/tests/executionFixtures';
 import { FAKE_BASE, usdc, weth } from '@/tests/fakeMarkets';
 import { BORROW_DELAYED_AFTER_MS } from '@/domains/borrow/utils/classifyBorrowError';
 import { deferred, stepTexts } from '@/tests/helpers';
+import { withBorrow } from '@/tests/withBorrow';
 
 import type { BorrowRequest } from '../../../hooks/useLoanForm';
 
@@ -157,7 +158,9 @@ beforeEach(() => {
 });
 
 const renderPage = async () => {
-  const history = createMemoryHistory({ initialEntries: ['/'] });
+  const history = createMemoryHistory({
+    initialEntries: [withBorrow('/')],
+  });
 
   render(<App router={createAppRouter(history)} />);
 

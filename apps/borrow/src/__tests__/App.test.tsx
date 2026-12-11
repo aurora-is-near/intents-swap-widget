@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { App } from '@/App';
 import { createAppRouter } from '@/router';
 import { THEME_STORAGE_KEY } from '@/constants';
+import { withBorrow } from '@/tests/withBorrow';
 
 // The shell mounts the wallet session and the header's wallet button; the
 // shell tests run without a wallet, so the session is a disconnected stub.
@@ -52,7 +53,9 @@ vi.mock('@aurora-is-near/intents-connect/react', async (importOriginal) =>
 );
 
 const renderApp = async (path = '/') => {
-  const history = createMemoryHistory({ initialEntries: [path] });
+  const history = createMemoryHistory({
+    initialEntries: [withBorrow(path)],
+  });
 
   render(<App router={createAppRouter(history)} />);
   await screen.findByRole('tablist', { name: 'Borrow views' });
@@ -107,7 +110,7 @@ describe('App', () => {
     ).toHaveAttribute('href', 'https://x.com/auroraisnear');
     expect(
       within(banner).getByRole('link', { name: 'Aurora Intents home' }),
-    ).toHaveAttribute('href', '/');
+    ).toHaveAttribute('href', '/?borrow=true');
     expect(within(banner).getAllByRole('link')).toHaveLength(5);
     expect(
       within(banner).queryByRole('link', { name: /earn/i }),
@@ -118,7 +121,7 @@ describe('App', () => {
     render(
       <App
         router={createAppRouter(
-          createMemoryHistory({ initialEntries: ['/swap'] }),
+          createMemoryHistory({ initialEntries: [withBorrow('/swap')] }),
         )}
       />,
     );
@@ -139,6 +142,64 @@ describe('App', () => {
       screen.getByRole('button', { name: /^Confidential/ }),
     ).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+  });
+
+  describe('with the Borrow section off (no ?borrow=true)', () => {
+    const renderOff = (path: string) => {
+      const history = createMemoryHistory({ initialEntries: [path] });
+
+      render(<App router={createAppRouter(history)} />);
+
+      return history;
+    };
+
+    it.each(['/', '/positions', '/?borrow=false', '/no-such-page'])(
+      'lands %s on the Swap page',
+      async (path) => {
+        const history = renderOff(path);
+
+        expect(await screen.findByTestId('swap-widget')).toBeInTheDocument();
+
+        await waitFor(() => expect(history.location.pathname).toBe('/swap'));
+
+        expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+      },
+    );
+
+    it('hides the Swap / Borrow nav, and links home to Swap', async () => {
+      renderOff('/swap');
+
+      await screen.findByTestId('swap-widget');
+
+      const banner = screen.getByRole('banner');
+
+      expect(
+        screen.queryByRole('navigation', { name: 'Sections' }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(banner).getByRole('link', { name: 'Aurora Intents home' }),
+      ).toHaveAttribute('href', '/swap');
+
+      const footer = screen.getByRole('navigation', { name: 'Footer' });
+
+      expect(
+        within(footer).queryByRole('link', { name: 'Borrow' }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(footer).getByRole('link', { name: 'Swap' }),
+      ).toHaveAttribute('href', '/swap');
+    });
+  });
+
+  it('keeps ?borrow=true on the section links', async () => {
+    await renderApp();
+
+    const nav = screen.getByRole('navigation', { name: 'Sections' });
+
+    expect(within(nav).getByRole('link', { name: 'Swap' })).toHaveAttribute(
+      'href',
+      '/swap?borrow=true',
+    );
   });
 
   it('switches the widget to a public route from the Swap mode panel', async () => {

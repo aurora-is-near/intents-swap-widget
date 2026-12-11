@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '@/App';
 import { createAppRouter } from '@/router';
+import { withBorrow } from '@/tests/withBorrow';
 
 const wallet = vi.hoisted(() => ({
   address: undefined as string | undefined,
@@ -52,7 +53,9 @@ const setConnected = (connected: boolean) => {
 };
 
 const renderApp = async (path: string) => {
-  const history = createMemoryHistory({ initialEntries: [path] });
+  const history = createMemoryHistory({
+    initialEntries: [withBorrow(path)],
+  });
 
   render(<App router={createAppRouter(history)} />);
   await screen.findByRole('tablist', { name: 'Borrow views' });
@@ -236,12 +239,12 @@ describe('Footer', () => {
           link.getAttribute('href'),
         ]),
     ).toEqual([
-      ['Aurora Intents home', '/'],
+      ['Aurora Intents home', '/?borrow=true'],
       ['X (opens in a new tab)', 'https://x.com/auroraisnear'],
       ['YouTube (opens in a new tab)', 'https://www.youtube.com/@auroraisnear'],
       ['Telegram (opens in a new tab)', 'https://t.me/auroraisnear/377725'],
-      ['Swap', '/swap'],
-      ['Borrow', '/'],
+      ['Swap', '/swap?borrow=true'],
+      ['Borrow', '/?borrow=true'],
       ['Documentation (opens in a new tab)', 'https://docs.aurora.dev/'],
       [
         'Borrow API (opens in a new tab)',

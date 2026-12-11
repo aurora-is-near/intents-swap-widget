@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ExternalLink } from './ExternalLink';
 import { LINKS } from './links';
 import { Logo } from './Logo';
+import { useBorrowOn } from './useBorrowOn';
 import { XIcon } from './XIcon';
 
 /** Keyboard focus on the dark band: a light ring. */
@@ -93,6 +94,15 @@ function LegalLink({ label, href }: { label: string; href: string }) {
  * has a kit token, since the band does not follow the theme.
  */
 export function Footer() {
+  // Borrow, and a home link to it, only with `?borrow=true` (`useBorrowOn`).
+  const borrowOn = useBorrowOn();
+  const products: FooterItem[] = borrowOn
+    ? [
+        { label: 'Swap', to: '/swap' },
+        { label: 'Borrow', to: '/' },
+      ]
+    : [{ label: 'Swap', to: '/swap' }];
+
   return (
     <footer className="mt-12 border-t border-solid border-t-footer-bd bg-footer pt-12 pb-6.5 text-footer-ink">
       <div className="mx-auto box-border max-w-300 px-6 mobile:px-4">
@@ -101,7 +111,7 @@ export function Footer() {
             <Link
               aria-label="Aurora Intents home"
               className={`inline-flex rounded-2 ${FOCUS}`}
-              to="/">
+              to={borrowOn ? '/' : '/swap'}>
               <Logo tone="light" />
             </Link>
             <p className="mt-3.5 mb-0 text-15/normal text-footer-mut">
@@ -148,13 +158,7 @@ export function Footer() {
             </div>
           </div>
           <nav aria-label="Footer" className="flex flex-wrap gap-16">
-            <LinkColumn
-              links={[
-                { label: 'Swap', to: '/swap' },
-                { label: 'Borrow', to: '/' },
-              ]}
-              title="Product"
-            />
+            <LinkColumn links={products} title="Product" />
             <LinkColumn
               links={[
                 { label: 'Documentation', href: LINKS.docs },

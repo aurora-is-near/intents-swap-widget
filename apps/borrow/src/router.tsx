@@ -4,6 +4,7 @@ import {
   createRouter,
   Outlet,
   redirect,
+  retainSearchParams,
 } from '@tanstack/react-router';
 import type { RouterHistory } from '@tanstack/react-router';
 
@@ -12,8 +13,23 @@ import { PositionsPage } from '@/domains/positions/components/PositionsPage/Posi
 import { SwapPage } from '@/domains/swap/components/SwapPage';
 import { BorrowSection } from '@/shell/BorrowSection';
 import { Shell } from '@/shell/Shell';
+import { isBorrowOn } from '@/utils/borrowSection';
 
-const rootRoute = createRootRoute({ component: Outlet });
+/** `?borrow=true`: the Borrow section and the header's nav are on. */
+export type AppSearch = { borrow?: true };
+
+const validateAppSearch = (search: Record<string, unknown>): AppSearch =>
+  isBorrowOn(search.borrow) ? { borrow: true } : {};
+
+/**
+ * The root: reads `?borrow=true` (`utils/borrowSection.ts`) and keeps it on
+ * every link and redirect once it is on.
+ */
+const rootRoute = createRootRoute({
+  component: Outlet,
+  validateSearch: validateAppSearch,
+  search: { middlewares: [retainSearchParams(['borrow'])] },
+});
 
 /** The page chrome: header and footer around the sections. */
 const shellRoute = createRoute({
@@ -22,11 +38,19 @@ const shellRoute = createRoute({
   component: Shell,
 });
 
-/** The Borrow section: the hero and the tabs around the two tab routes. */
+/**
+ * The Borrow section: the hero and the tabs around the two tab routes. Off
+ * without `?borrow=true`: its routes go to the Swap page instead.
+ */
 const borrowRoute = createRoute({
   getParentRoute: () => shellRoute,
   id: 'borrow',
   component: BorrowSection,
+  beforeLoad: ({ search }) => {
+    if (!search.borrow) {
+      redirect({ to: '/swap', replace: true, throw: true });
+    }
+  },
 });
 
 /**
@@ -119,6 +143,13 @@ export const createAppRouter = (history?: RouterHistory) =>
   createRouter({ routeTree: createRouteTree(), history });
 
 export type AppRouter = ReturnType<typeof createAppRouter>;
+
+/**
+ * Whether `path` is in the Borrow section, which goes to `/swap` without
+ * `?borrow=true` (the build prerenders it as that page, `prerender.tsx`).
+ */
+export const inBorrowSection = (router: AppRouter, path: string) =>
+  router.matchRoutes(path).some((match) => match.routeId === borrowRoute.id);
 
 declare module '@tanstack/react-router' {
   interface Register {

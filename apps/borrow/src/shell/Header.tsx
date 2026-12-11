@@ -9,6 +9,7 @@ import { ExternalLink } from './ExternalLink';
 import { LINKS } from './links';
 import { Logo } from './Logo';
 import { ThemeToggle } from './ThemeToggle';
+import { useBorrowOn } from './useBorrowOn';
 import { XIcon } from './XIcon';
 
 // The pill is measured before paint in the browser; the build-time
@@ -114,11 +115,13 @@ function useActivePill(onSwap: boolean) {
  * the logo and the right group share the first row, the nav takes a full
  * row below, and Docs and X are hidden.
  *
- * Swap and Borrow are shown (no Earn). Docs and X open Aurora's
- * docs and X account in a new tab.
+ * Swap and Borrow are shown (no Earn), only with `?borrow=true`: without
+ * it the app is the Swap page alone, with no nav, and the logo links there.
+ * Docs and X open Aurora's docs and X account in a new tab.
  */
 export function Header() {
   const matchRoute = useMatchRoute();
+  const borrowOn = useBorrowOn();
   const onSwap = Boolean(matchRoute({ to: '/swap' }));
   const pill = useActivePill(onSwap);
 
@@ -128,29 +131,31 @@ export function Header() {
         <Link
           aria-label="Aurora Intents home"
           className={cn('inline-flex rounded-2 mobile:order-1', FOCUS)}
-          to="/">
+          to={borrowOn ? '/' : '/swap'}>
           <Logo />
         </Link>
-        <nav
-          aria-label="Sections"
-          className="relative flex gap-1 rounded-16 bg-sf2 p-1 mobile:order-3 mobile:box-border mobile:w-full">
-          <span
-            aria-hidden="true"
-            className={cn(
-              'absolute top-0 left-0 rounded-12 bg-ink',
-              pill.placed &&
-                'motion-safe:transition-[transform,width] motion-safe:duration-300 motion-safe:ease-out',
-              !pill.style && 'hidden',
-            )}
-            style={pill.style}
-          />
-          <SectionLink active={onSwap} pillRef={pill.linkRef} to="/swap">
-            Swap
-          </SectionLink>
-          <SectionLink active={!onSwap} pillRef={pill.linkRef} to="/">
-            Borrow
-          </SectionLink>
-        </nav>
+        {borrowOn ? (
+          <nav
+            aria-label="Sections"
+            className="relative flex gap-1 rounded-16 bg-sf2 p-1 mobile:order-3 mobile:box-border mobile:w-full">
+            <span
+              aria-hidden="true"
+              className={cn(
+                'absolute top-0 left-0 rounded-12 bg-ink',
+                pill.placed &&
+                  'motion-safe:transition-[transform,width] motion-safe:duration-300 motion-safe:ease-out',
+                !pill.style && 'hidden',
+              )}
+              style={pill.style}
+            />
+            <SectionLink active={onSwap} pillRef={pill.linkRef} to="/swap">
+              Swap
+            </SectionLink>
+            <SectionLink active={!onSwap} pillRef={pill.linkRef} to="/">
+              Borrow
+            </SectionLink>
+          </nav>
+        ) : null}
       </div>
       <div className="flex items-center gap-1.5 mobile:order-2 mobile:ml-auto">
         {/* `.nv hide-m` (line 190): `mut`, on hover `hov`. */}
