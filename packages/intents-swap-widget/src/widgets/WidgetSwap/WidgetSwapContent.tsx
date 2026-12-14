@@ -26,6 +26,11 @@ import { useStoreSideEffects } from '@/machine/effects';
 import { fireEvent } from '@/machine/events/utils/fireEvent';
 import { RefundAddressField } from '@/features/RefundAddressStep/Field';
 import { WalletCompatibilityCheck } from '@/features/WalletCompatibilityCheck';
+import { ConfidentialSignInModal } from '@/features/ConfidentialSignInModal';
+import {
+  useConfidentialSignInOffer,
+  useIsConfidentialNetworkAvailable,
+} from '@/hooks/useConfidentialSession';
 import { DepositMethodSwitcher } from '@/features/DepositMethodSwitcher';
 import type { Token, TransferResult } from '@/types';
 
@@ -152,13 +157,21 @@ export const WidgetSwapContent = ({
         },
       ],
       ['setBalancesUsingAlchemyExt', { alchemyApiKey }],
-      // Only where the token lists can show the Confidential Intents network.
-      ...(chainsFilters.source.intents !== 'none' ||
-      chainsFilters.target.intents !== 'none'
-        ? (['signInConfidentialOnConnect'] as const)
-        : []),
     ],
   });
+
+  // Offered only where the token lists show the Confidential Intents network.
+  const isConfidentialSourceListed = useIsConfidentialNetworkAvailable(
+    chainsFilters.source,
+  );
+
+  const isConfidentialTargetListed = useIsConfidentialNetworkAvailable(
+    chainsFilters.target,
+  );
+
+  const confidentialSignIn = useConfidentialSignInOffer(
+    isConfidentialSourceListed || isConfidentialTargetListed,
+  );
 
   if (!!isLoading || isLoadingTokens) {
     return <WidgetSwapSkeleton />;
@@ -206,6 +219,28 @@ export const WidgetSwapContent = ({
 
   if (unsupportedChain) {
     return <ChainNotSupportedModal />;
+  }
+
+  if (confidentialSignIn.isOpen) {
+    return (
+      <ConfidentialSignInModal
+        intentsAccountType={intentsAccountType}
+        isSigning={confidentialSignIn.isSigning}
+        hasError={confidentialSignIn.hasError}
+        onMsg={(msg) => {
+          switch (msg.type) {
+            case 'on_sign':
+              confidentialSignIn.accept();
+              break;
+            case 'on_dismiss':
+              confidentialSignIn.dismiss();
+              break;
+            default:
+              notReachable(msg.type);
+          }
+        }}
+      />
+    );
   }
 
   switch (tokensStatus) {

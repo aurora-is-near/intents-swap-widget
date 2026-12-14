@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useReducer, useState } from 'react';
 import { proxy, useSnapshot } from 'valtio';
 import {
   type IntentsSessionState,
@@ -207,57 +207,79 @@ export const useConfidentialSignInRequired = () => {
   };
 };
 
-// Accounts already asked to sign in on their own while their wallet is
-// connected: after that only a button asks, so a declined signature does not
-// reopen the wallet in a loop. Shared, so one prompt serves every part of the
-// widget; an account is asked again when its wallet next connects.
-const autoSignInRequested = new Set<string>();
+// Accounts already offered to sign in while their wallet is connected: after
+// that only the sign-in buttons ask. An account is offered again when its
+// wallet next connects.
+const signInOffered = new Set<string>();
 
 /**
- * Asks the connected wallet to sign in to Confidential Intents, once per
- * connection, while `isEnabled`. It waits for the stored session to load, so
- * a user who signed in earlier in this tab is not asked again.
+ * Offers to sign in to Confidential Intents when a wallet connects, while
+ * `isEnabled`: `isOpen` says to show the offer, which explains why the
+ * signature is needed. The wallet opens only from `accept`, a click. It waits
+ * for the stored session to load, so a user who signed in earlier in this tab
+ * is not asked again.
  */
-export const useAutoConfidentialSignIn = (isEnabled: boolean) => {
+export const useConfidentialSignInOffer = (isEnabled: boolean) => {
   const { ctx } = useUnsafeSnapshot();
   const { intentsAccountType } = useIntentsAccountType();
-  const { status, intentsAccountId, isSupported, isRestoring, signIn } =
-    useConfidentialSession();
+  const {
+    status,
+    error,
+    intentsAccountId,
+    isSupported,
+    isRestoring,
+    authorize,
+  } = useConfidentialSession();
+
+  const [, rerender] = useReducer((count: number) => count + 1, 0);
 
   const connectedAccountId = ctx.walletAddress ? intentsAccountId : undefined;
 
-  // A disconnected or switched-away account is asked again when it next
+  // A disconnected or switched-away account is offered again when it next
   // connects.
   useEffect(() => {
-    autoSignInRequested.forEach((accountId) => {
+    signInOffered.forEach((accountId) => {
       if (accountId !== connectedAccountId) {
-        autoSignInRequested.delete(accountId);
+        signInOffered.delete(accountId);
       }
     });
   }, [connectedAccountId]);
 
-  const needsSignIn = status === 'anonymous' || status === 'expired';
-
-  const shouldAsk =
+  const isOpen =
     isEnabled &&
     isSupported &&
-    !!ctx.walletAddress &&
     !!intentsAccountType &&
-    !!intentsAccountId &&
+    !!connectedAccountId &&
     !isRestoring &&
-    needsSignIn;
+    status !== 'authorized' &&
+    !signInOffered.has(connectedAccountId);
 
-  useEffect(() => {
-    if (
-      !shouldAsk ||
-      !intentsAccountId ||
-      autoSignInRequested.has(intentsAccountId)
-    ) {
-      return;
+  const dismiss = useCallback(() => {
+    if (connectedAccountId) {
+      signInOffered.add(connectedAccountId);
+      rerender();
     }
+  }, [connectedAccountId]);
 
-    autoSignInRequested.add(intentsAccountId);
-    signIn();
-    // `signIn` changes with the session; the account alone decides.
-  }, [shouldAsk, intentsAccountId]);
+  // Closes once signed in (or declined in the wallet); any other failure
+  // stays open, with `error`, to try again.
+  const accept = useCallback(() => {
+    authorize().then(dismiss, (e: unknown) => {
+      if (isSignInRejection(e)) {
+        dismiss();
+
+        return;
+      }
+
+      logger.error('Unable to sign in to Confidential Intents', e);
+    });
+  }, [authorize, dismiss]);
+
+  return {
+    isOpen,
+    isSigning: status === 'authorizing',
+    hasError: !!error && !isSignInRejection(error),
+    accept,
+    dismiss,
+  };
 };

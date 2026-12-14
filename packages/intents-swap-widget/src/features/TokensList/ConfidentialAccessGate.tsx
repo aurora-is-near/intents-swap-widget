@@ -5,7 +5,6 @@ import { useTypedTranslation } from '@/localisation';
 import { useWalletConnection } from '@/hooks/useWalletConnection';
 import {
   isSignInRejection,
-  useAutoConfidentialSignIn,
   useConfidentialSession,
 } from '@/hooks/useConfidentialSession';
 import { useIntentsAccountType } from '@/hooks/useIntentsAccountType';
@@ -20,8 +19,8 @@ type Props = {
 /**
  * Shows its children (the confidential tokens) once the user has signed in
  * to Confidential Intents. Until then it asks them to connect a wallet, and
- * then to sign the message that unlocks their balances — requested as soon
- * as a wallet is connected, and again from a button if they declined.
+ * then to sign the message that unlocks their balances, from a button that
+ * explains why.
  */
 export const ConfidentialAccessGate = ({ className, children }: Props) => {
   const { t } = useTypedTranslation();
@@ -29,10 +28,6 @@ export const ConfidentialAccessGate = ({ className, children }: Props) => {
   const { walletSignIn } = useWalletConnection();
   const { intentsAccountType } = useIntentsAccountType();
   const { status, error, isRestoring, signIn } = useConfidentialSession();
-
-  // Asked on its own when the wallet connects; opening this network asks
-  // users who were connected before confidential mode was on.
-  useAutoConfidentialSignIn(true);
 
   if (!ctx.walletAddress) {
     const heading = t(
