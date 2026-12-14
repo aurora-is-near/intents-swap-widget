@@ -120,6 +120,22 @@ export const WidgetSwapContent = ({
     });
   };
 
+  const chainsFilters = useMemo(
+    () =>
+      getSwapChainsFilters({
+        customChainsFilter,
+        restrictToExternalAssets,
+        enableAccountAbstraction: !!enableAccountAbstraction,
+        hasWallet: !!ctx.walletAddress,
+      }),
+    [
+      customChainsFilter,
+      restrictToExternalAssets,
+      enableAccountAbstraction,
+      ctx.walletAddress,
+    ],
+  );
+
   useStoreSideEffects({
     debug: isDebug(),
     listenTo: [
@@ -136,24 +152,13 @@ export const WidgetSwapContent = ({
         },
       ],
       ['setBalancesUsingAlchemyExt', { alchemyApiKey }],
+      // Only where the token lists can show the Confidential Intents network.
+      ...(chainsFilters.source.intents !== 'none' ||
+      chainsFilters.target.intents !== 'none'
+        ? (['signInConfidentialOnConnect'] as const)
+        : []),
     ],
   });
-
-  const chainsFilters = useMemo(
-    () =>
-      getSwapChainsFilters({
-        customChainsFilter,
-        restrictToExternalAssets,
-        enableAccountAbstraction: !!enableAccountAbstraction,
-        hasWallet: !!ctx.walletAddress,
-      }),
-    [
-      customChainsFilter,
-      restrictToExternalAssets,
-      enableAccountAbstraction,
-      ctx.walletAddress,
-    ],
-  );
 
   if (!!isLoading || isLoadingTokens) {
     return <WidgetSwapSkeleton />;

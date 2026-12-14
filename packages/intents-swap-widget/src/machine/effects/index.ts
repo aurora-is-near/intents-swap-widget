@@ -40,6 +40,7 @@ type EffectDefaultTokens = [
 
 type Effect =
   | 'syncConfig'
+  | 'signInConfidentialOnConnect'
   | 'updateBalances'
   | 'checkWalletConnection'
   | 'setSourceTokenBalance'
@@ -88,7 +89,9 @@ export const useStoreSideEffects = ({ listenTo, debug = false }: Args) => {
 
   // Always on: a confidential token must not stay selected once it can't be
   // quoted or moved.
-  useConfidentialTokensEffect();
+  useConfidentialTokensEffect({
+    isSignInOnConnectEnabled: listenTo.includes('signInConfidentialOnConnect'),
+  });
 
   useAlchemyBalanceEffect({
     isEnabled: !!alchemyBalancesListener,
