@@ -223,7 +223,8 @@ wallet signs with a versioned, salted nonce. It moves nothing.
 - `createIntentsSession` exchanges a proof for a 1Click user session and
   reads confidential balances with it, refreshing the access token as needed.
   Pass the proof `verifyWallet` returned to verify and authorize with **one**
-  signature.
+  signature, or `authorizeWith(intentsAccountId, sign)` to sign with your own
+  wallet code.
 
 Sessions live **in memory by default**. A persisted refresh token can mint
 access tokens until it expires — anything that can read the storage can read

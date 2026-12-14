@@ -252,6 +252,70 @@ const slowStorage = () => {
   };
 };
 
+describe('authorizeWith', () => {
+  it('opens a session with the proof the callback signs', async () => {
+    const api = fakeApi();
+    const { now } = clock();
+    const session = createIntentsSession({ intentsApi: api, now });
+
+    await session.authorizeWith(ACCOUNT, async () => proofFor(ACCOUNT));
+
+    expect(api.authenticate).toHaveBeenCalledWith(proofFor(ACCOUNT));
+    expect(session.state.status).toBe('authorized');
+    expect(session.state.intentsAccountId).toBe(ACCOUNT);
+    await expect(session.getAccessToken()).resolves.toBe('access-1');
+  });
+
+  it('is authorizing while the callback signs', async () => {
+    const api = fakeApi();
+    const session = createIntentsSession({ intentsApi: api });
+    let release: (proof: OwnershipProof) => void = () => {};
+
+    const pending = session.authorizeWith(
+      ACCOUNT,
+      () =>
+        new Promise<OwnershipProof>((resolve) => {
+          release = resolve;
+        }),
+    );
+
+    expect(session.state.status).toBe('authorizing');
+    expect(session.state.intentsAccountId).toBe(ACCOUNT);
+
+    release(proofFor(ACCOUNT));
+    await pending;
+
+    expect(session.state.status).toBe('authorized');
+  });
+
+  it('keeps a declined signature as the error and stays anonymous', async () => {
+    const api = fakeApi();
+    const session = createIntentsSession({ intentsApi: api });
+    const declined = new Error('User rejected the request');
+
+    await expect(
+      session.authorizeWith(ACCOUNT, async () => {
+        throw declined;
+      }),
+    ).rejects.toBe(declined);
+
+    expect(session.state.status).toBe('anonymous');
+    expect(session.state.error).toBe(declined);
+    expect(api.authenticate).not.toHaveBeenCalled();
+  });
+
+  it('refuses a proof signed for another account', async () => {
+    const api = fakeApi();
+    const session = createIntentsSession({ intentsApi: api });
+
+    await expect(
+      session.authorizeWith(ACCOUNT, async () => proofFor(OTHER)),
+    ).rejects.toMatchObject({ code: 'SIGNATURE_REJECTED' });
+    expect(api.authenticate).not.toHaveBeenCalled();
+    expect(session.state.status).toBe('anonymous');
+  });
+});
+
 describe('account switches with async storage', () => {
   it('does not apply a refresh that finishes after the account changed', async () => {
     const slow = slowStorage();

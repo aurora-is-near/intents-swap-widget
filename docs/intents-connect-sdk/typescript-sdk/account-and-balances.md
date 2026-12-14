@@ -137,6 +137,12 @@ const { balances } = await session.getConfidentialBalances();
 
 With `verify: true` (`useIntentsAuth().authorize({ verify: true })`), the same proof is first simulated and recorded as verified, then used to authorize — still **one** prompt.
 
+If your app signs with its own wallet code rather than a `WalletConnector`, pass the account and a function that returns the signed proof. The session is `authorizing` while it runs, and a proof signed for another account is refused with `SIGNATURE_REJECTED`:
+
+```ts
+await session.authorizeWith(intentsAccountId, () => signProofWithMyWallet());
+```
+
 The session refreshes its access token before it expires and retries a read once after a `401`. When the refresh token itself expires, `state.status` becomes `'expired'` and the user signs again. Lifetimes are set by the auth service (currently 15 minutes for the access token and 7 days for the refresh token).
 
 {% hint style="warning" %}

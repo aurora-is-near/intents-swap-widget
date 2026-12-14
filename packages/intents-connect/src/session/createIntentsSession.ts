@@ -80,6 +80,16 @@ export type IntentsSession = {
     >,
     options?: { proof?: OwnershipProof },
   ) => Promise<void>;
+  /**
+   * Opens a session for `intentsAccountId` with a proof `sign` produces, for
+   * apps that sign with their own wallet code rather than a
+   * `WalletConnector`. The status is `authorizing` while `sign` runs, and a
+   * proof signed for another account is refused.
+   */
+  authorizeWith: (
+    intentsAccountId: string,
+    sign: () => Promise<OwnershipProof>,
+  ) => Promise<void>;
   /** Loads the stored session of an account (or clears state for none). */
   restore: (intentsAccountId: string | undefined) => Promise<void>;
   /** A valid access token, refreshed when it is about to expire. */
@@ -366,69 +376,87 @@ export const createIntentsSession = (
     }
   };
 
-  return {
-    state,
+  /** Signs with `sign` (or not, for a ready proof) and opens a session. */
+  const authorizeAccount = async (
+    intentsAccountId: string | undefined,
+    sign: () => Promise<OwnershipProof>,
+  ) => {
+    if (!intentsAccountId) {
+      throw new SessionError(
+        'WALLET_NOT_CONNECTED',
+        'the wallet has no intents account to authorize',
+      );
+    }
 
-    authorize: async (wallet, { proof } = {}) => {
-      const intentsAccountId = proof
-        ? getProofSignerId(proof)
-        : getWalletIntentsAccountId(wallet);
+    epoch += 1;
 
-      if (!intentsAccountId) {
+    const startedAt = epoch;
+
+    tokens = undefined;
+    refreshing = undefined;
+    setState({ status: 'authorizing', intentsAccountId });
+
+    let signed: OwnershipProof | undefined;
+
+    try {
+      signed = await sign();
+
+      const signerId = getProofSignerId(signed);
+
+      if (signerId !== intentsAccountId) {
         throw new SessionError(
-          'WALLET_NOT_CONNECTED',
-          'the wallet has no intents account to authorize',
+          'SIGNATURE_REJECTED',
+          `the proof is signed for ${String(signerId)}, not ${intentsAccountId}`,
         );
       }
 
-      epoch += 1;
+      const result = await intentsApi.authenticate(signed);
 
-      const startedAt = epoch;
-
-      tokens = undefined;
-      refreshing = undefined;
-      setState({ status: 'authorizing', intentsAccountId });
-
-      let signed = proof;
-
-      try {
-        signed ??= await signOwnershipProof(wallet, { ...rpc, now });
-
-        const result = await intentsApi.authenticate(signed);
-
-        if (startedAt !== epoch) {
-          throw superseded();
-        }
-
-        const at = now();
-        const stored: StoredSession = {
-          accessToken: result.accessToken,
-          refreshToken: result.refreshToken,
-          accessTokenExpiresAt: at + result.expiresIn * 1000,
-          refreshTokenExpiresAt: at + result.refreshExpiresIn * 1000,
-        };
-
-        await storage.set(storageKey(intentsAccountId), JSON.stringify(stored));
-
-        if (startedAt !== epoch) {
-          throw superseded();
-        }
-
-        applyTokens(intentsAccountId, stored);
-      } catch (error) {
-        const mapped = toAuthError(error, signed);
-
-        if (startedAt === epoch) {
-          setState({
-            status: 'anonymous',
-            intentsAccountId,
-            error: mapped instanceof Error ? mapped : undefined,
-          });
-        }
-
-        throw mapped;
+      if (startedAt !== epoch) {
+        throw superseded();
       }
-    },
+
+      const at = now();
+      const stored: StoredSession = {
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+        accessTokenExpiresAt: at + result.expiresIn * 1000,
+        refreshTokenExpiresAt: at + result.refreshExpiresIn * 1000,
+      };
+
+      await storage.set(storageKey(intentsAccountId), JSON.stringify(stored));
+
+      if (startedAt !== epoch) {
+        throw superseded();
+      }
+
+      applyTokens(intentsAccountId, stored);
+    } catch (error) {
+      const mapped = toAuthError(error, signed);
+
+      if (startedAt === epoch) {
+        setState({
+          status: 'anonymous',
+          intentsAccountId,
+          error: mapped instanceof Error ? mapped : undefined,
+        });
+      }
+
+      throw mapped;
+    }
+  };
+
+  return {
+    state,
+
+    authorize: (wallet, { proof } = {}) =>
+      authorizeAccount(
+        proof ? getProofSignerId(proof) : getWalletIntentsAccountId(wallet),
+        async () => proof ?? signOwnershipProof(wallet, { ...rpc, now }),
+      ),
+
+    authorizeWith: (intentsAccountId, sign) =>
+      authorizeAccount(intentsAccountId, sign),
 
     restore: async (intentsAccountId) => {
       epoch += 1;
