@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
 import { useUnsafeSnapshot } from '@/machine/snap';
@@ -6,6 +5,7 @@ import { useTypedTranslation } from '@/localisation';
 import { useWalletConnection } from '@/hooks/useWalletConnection';
 import {
   isSignInRejection,
+  useAutoConfidentialSignIn,
   useConfidentialSession,
 } from '@/hooks/useConfidentialSession';
 import { useIntentsAccountType } from '@/hooks/useIntentsAccountType';
@@ -28,32 +28,11 @@ export const ConfidentialAccessGate = ({ className, children }: Props) => {
   const { ctx } = useUnsafeSnapshot();
   const { walletSignIn } = useWalletConnection();
   const { intentsAccountType } = useIntentsAccountType();
-  const { status, error, intentsAccountId, isRestoring, signIn } =
-    useConfidentialSession();
+  const { status, error, isRestoring, signIn } = useConfidentialSession();
 
-  // Ask once per account on its own; after that only from the button, so a
-  // declined signature does not reopen the wallet in a loop.
-  const requestedFor = useRef<string | undefined>(undefined);
-
-  const needsSignIn = status === 'anonymous' || status === 'expired';
-
-  // Wait for the stored session to load: a user who signed in earlier in
-  // this tab is not asked again.
-  useEffect(() => {
-    if (
-      !ctx.walletAddress ||
-      !intentsAccountId ||
-      isRestoring ||
-      !needsSignIn ||
-      requestedFor.current === intentsAccountId
-    ) {
-      return;
-    }
-
-    requestedFor.current = intentsAccountId;
-    signIn();
-    // `signIn` changes with the session; the account alone decides.
-  }, [ctx.walletAddress, intentsAccountId, isRestoring, needsSignIn]);
+  // Asked on its own when the wallet connects; opening this network asks
+  // users who were connected before confidential mode was on.
+  useAutoConfidentialSignIn(true);
 
   if (!ctx.walletAddress) {
     const heading = t(

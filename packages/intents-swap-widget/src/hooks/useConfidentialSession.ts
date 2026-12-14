@@ -206,3 +206,58 @@ export const useConfidentialSignInRequired = () => {
     signIn,
   };
 };
+
+// Accounts already asked to sign in on their own while their wallet is
+// connected: after that only a button asks, so a declined signature does not
+// reopen the wallet in a loop. Shared, so one prompt serves every part of the
+// widget; an account is asked again when its wallet next connects.
+const autoSignInRequested = new Set<string>();
+
+/**
+ * Asks the connected wallet to sign in to Confidential Intents, once per
+ * connection, while `isEnabled`. It waits for the stored session to load, so
+ * a user who signed in earlier in this tab is not asked again.
+ */
+export const useAutoConfidentialSignIn = (isEnabled: boolean) => {
+  const { ctx } = useUnsafeSnapshot();
+  const { intentsAccountType } = useIntentsAccountType();
+  const { status, intentsAccountId, isSupported, isRestoring, signIn } =
+    useConfidentialSession();
+
+  const connectedAccountId = ctx.walletAddress ? intentsAccountId : undefined;
+
+  // A disconnected or switched-away account is asked again when it next
+  // connects.
+  useEffect(() => {
+    autoSignInRequested.forEach((accountId) => {
+      if (accountId !== connectedAccountId) {
+        autoSignInRequested.delete(accountId);
+      }
+    });
+  }, [connectedAccountId]);
+
+  const needsSignIn = status === 'anonymous' || status === 'expired';
+
+  const shouldAsk =
+    isEnabled &&
+    isSupported &&
+    !!ctx.walletAddress &&
+    !!intentsAccountType &&
+    !!intentsAccountId &&
+    !isRestoring &&
+    needsSignIn;
+
+  useEffect(() => {
+    if (
+      !shouldAsk ||
+      !intentsAccountId ||
+      autoSignInRequested.has(intentsAccountId)
+    ) {
+      return;
+    }
+
+    autoSignInRequested.add(intentsAccountId);
+    signIn();
+    // `signIn` changes with the session; the account alone decides.
+  }, [shouldAsk, intentsAccountId]);
+};
