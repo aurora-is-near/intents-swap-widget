@@ -112,4 +112,28 @@ describe('useTokensFiltered', () => {
       expect.arrayContaining(['nep141:near-native', 'nep141:eth.omft.near']),
     );
   });
+
+  it('lists confidential counterparts of intents tokens under Confidential Intents only', () => {
+    mockUseConfig.mockReturnValue({});
+
+    const { all, intents } = renderHook(() =>
+      useTokensFiltered({
+        variant: 'target',
+        search: '',
+        selectedChain: 'confidential',
+        chainsFilter: { intents: 'all', external: 'all' },
+        supportedChains: [],
+        priorityAssets: [],
+      }),
+    ).result.current;
+
+    expect(all).toEqual([{ ...intentsNearToken, isConfidential: true }]);
+    expect(intents).toEqual(all);
+  });
+
+  it('lists no confidential tokens under the other networks', () => {
+    mockUseConfig.mockReturnValue({});
+
+    expect(render().all.some((t) => t.isConfidential)).toBe(false);
+  });
 });

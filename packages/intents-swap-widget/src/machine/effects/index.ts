@@ -12,6 +12,7 @@ import { useSetTokenBalanceEffect } from './useSetTokenBalanceEffect';
 import { useSetTokenIntentsTargetEffect } from './useSetTokenIntentsTargetEffect';
 import { useSyncFromConfigEffect } from './useSyncFromConfigEffect';
 import { useWalletConnEffect } from './useWalletConnEffect';
+import { useConfidentialTokensEffect } from './useConfidentialTokensEffect';
 import {
   type Props as PropsMakeQuote,
   useMakeQuoteEffect,
@@ -84,6 +85,10 @@ export const useStoreSideEffects = ({ listenTo, debug = false }: Args) => {
   );
 
   useSyncFromConfigEffect({ isEnabled: listenTo.includes('syncConfig') });
+
+  // Always on: a confidential token must not stay selected once it can't be
+  // quoted or moved.
+  useConfidentialTokensEffect();
 
   useAlchemyBalanceEffect({
     isEnabled: !!alchemyBalancesListener,

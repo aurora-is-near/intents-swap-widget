@@ -8,11 +8,15 @@ import { Banner } from '@/components/Banner';
 import { CloseButton } from '@/components/CloseButton';
 
 import { cn } from '@/utils/cn';
-import { useChains, useHandleKeyDown } from '@/hooks';
+import {
+  useChains,
+  useHandleKeyDown,
+  useIsConfidentialNetworkAvailable,
+} from '@/hooks';
 import { useUnsafeSnapshot } from '@/machine/snap';
 import { notReachable } from '@/utils/notReachable';
 import { useTypedTranslation } from '@/localisation';
-import type { Chains, ChainsFilter } from '@/types/chain';
+import type { ChainsFilter, TokenListChain } from '@/types/chain';
 import type { Token } from '@/types/token';
 import { useSupportedChains } from '../hooks/useSupportedChains';
 import { ChainsSelector } from './ChainsSelector';
@@ -123,14 +127,24 @@ export const TokensModal = ({
   const defaultChain =
     chains.length === 1 && chains[0]?.id ? chains[0]?.id : 'all';
 
-  const [selectedChain, setSelectedChain] = useState<
-    'all' | 'intents' | Chains
-  >(defaultChain);
+  const [chosenChain, setSelectedChain] =
+    useState<TokenListChain>(defaultChain);
+
+  // Confidential Intents goes away when confidential mode is turned off, or
+  // when a wallet that can't sign in to it connects.
+  const isConfidentialAvailable =
+    useIsConfidentialNetworkAvailable(chainsFilter);
+
+  const selectedChain =
+    chosenChain === 'confidential' && !isConfidentialAvailable
+      ? defaultChain
+      : chosenChain;
 
   // selected chain is not supported by connected wallet
   const chainIsNotSupported =
     selectedChain !== 'all' &&
     selectedChain !== 'intents' &&
+    selectedChain !== 'confidential' &&
     chainsFilter.external !== 'all' &&
     !supportedChains.includes(selectedChain);
 

@@ -3,15 +3,15 @@ import { CheckFillW700 as Check } from '@material-symbols-svg/react-rounded/icon
 
 import { cn } from '@/utils/cn';
 import { Icon } from '@/components/Icon';
-import type { Chains } from '@/types/chain';
+import type { TokenListChain } from '@/types/chain';
 
-type Msg = { type: 'on_click_chain'; chain: 'intents' | 'all' | Chains };
+type Msg = { type: 'on_click_chain'; chain: TokenListChain };
 
 type Props = {
   label: string;
   isFocused: boolean;
   isSelected: boolean;
-  chain: 'intents' | 'all' | Chains;
+  chain: TokenListChain;
   icon: string | React.ReactElement;
   iconClassName?: string;
   className?: string;

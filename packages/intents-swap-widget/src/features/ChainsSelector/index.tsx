@@ -1,15 +1,23 @@
-import { CHAIN_ICONS, NEAR_INTENTS_ICON } from '@/icons';
+import {
+  CHAIN_ICONS,
+  CONFIDENTIAL_INTENTS_ICON,
+  NEAR_INTENTS_ICON,
+} from '@/icons';
 import { ChainShortcut } from '@/components/ChainShortcut';
 
 import { cn } from '@/utils/cn';
-import { useChains, useIntentsAccountType } from '@/hooks';
+import {
+  useChains,
+  useIntentsAccountType,
+  useIsConfidentialNetworkAvailable,
+} from '@/hooks';
 import { useConfig } from '@/config';
 import { noop } from '@/utils/noop';
 import { notReachable } from '@/utils/notReachable';
-import type { Chains, ChainsFilter } from '@/types/chain';
+import type { Chains, ChainsFilter, TokenListChain } from '@/types/chain';
 import { ChainsDropdown } from '../ChainsDropdown';
 
-type SelectedChain = 'all' | 'intents' | Chains;
+type SelectedChain = TokenListChain;
 
 type Msg = { type: 'on_select_chain'; chain: SelectedChain };
 
@@ -31,6 +39,8 @@ export const ChainsSelector = ({
   const chains = useChains(variant);
   const { intentsAccountType } = useIntentsAccountType();
   const { topChainShortcuts, enableAccountAbstraction } = useConfig();
+  const isConfidentialAvailable =
+    useIsConfidentialNetworkAvailable(chainsFilter);
 
   const topChains =
     topChainShortcuts?.(intentsAccountType) ??
@@ -54,11 +64,24 @@ export const ChainsSelector = ({
           />
         )}
 
+        {isConfidentialAvailable && (
+          <ChainShortcut
+            icon={CONFIDENTIAL_INTENTS_ICON}
+            label="Confidential Intents"
+            isSelected={selectedChain === 'confidential'}
+            onClick={() =>
+              onMsg({ type: 'on_select_chain', chain: 'confidential' })
+            }
+          />
+        )}
+
         {topChains.map((chain, index) => {
           // last shortcut reserved for the selected chain
           if (
             index === topChains.length - 1 &&
-            ![...topChains, 'all', 'intents'].includes(selectedChain)
+            ![...topChains, 'all', 'intents', 'confidential'].includes(
+              selectedChain,
+            )
           ) {
             return (
               <ChainShortcut

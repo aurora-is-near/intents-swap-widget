@@ -2,7 +2,7 @@ import { createTokenSorter } from '@/utils/tokens/sort';
 import { createFilterByIntents } from '@/utils/tokens/filterByIntents';
 import { createFilterBySearch } from '@/utils/tokens/filterBySearchString';
 import { createFilterBySelectedChain } from '@/utils/tokens/filterBySelectedChain';
-import type { Chains, ChainsFilter } from '@/types/chain';
+import type { Chains, ChainsFilter, TokenListChain } from '@/types/chain';
 import type { PriorityAssets } from '@/types/config';
 import { useChains } from './useChains';
 import { useTokens } from './useTokens';
@@ -16,7 +16,7 @@ import { useConfig } from '../config';
 export type TokensFilterOptions = {
   variant: 'source' | 'target';
   search: string;
-  selectedChain: Chains | 'all' | 'intents';
+  selectedChain: TokenListChain;
   chainsFilter: ChainsFilter;
   supportedChains: ReadonlyArray<Chains>;
   priorityAssets: PriorityAssets;
@@ -51,7 +51,16 @@ export const useTokensFiltered = ({
     priorityAssets,
   );
 
-  const filteredTokens = tokens
+  // Confidential Intents holds the same assets as NEAR Intents, so each
+  // intents token has a confidential counterpart, listed under its network.
+  const listedTokens =
+    selectedChain === 'confidential'
+      ? tokens
+          .filter((token) => token.isIntent)
+          .map((token) => ({ ...token, isConfidential: true }))
+      : tokens;
+
+  const filteredTokens = listedTokens
     .filter(createFilterBySearch({ search, chains }))
     .filter(
       createFilterBySelectedChain({

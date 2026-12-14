@@ -24,6 +24,7 @@ export const tokenSelect = (
         token &&
         token.assetId === ctx.targetToken?.assetId &&
         token.isIntent === ctx.targetToken.isIntent &&
+        !!token.isConfidential === !!ctx.targetToken.isConfidential &&
         token.blockchain === ctx.targetToken.blockchain &&
         config.enableAutoTokensSwitching
       ) {
@@ -41,6 +42,7 @@ export const tokenSelect = (
         !ctx.sourceToken &&
         token.assetId === ctx.targetToken?.assetId &&
         token.isIntent === ctx.targetToken.isIntent &&
+        !!token.isConfidential === !!ctx.targetToken.isConfidential &&
         token.blockchain === ctx.targetToken.blockchain &&
         config.enableAutoTokensSwitching
       ) {
@@ -54,6 +56,7 @@ export const tokenSelect = (
         token &&
         token.assetId === ctx.sourceToken?.assetId &&
         token.isIntent === ctx.sourceToken.isIntent &&
+        !!token.isConfidential === !!ctx.sourceToken.isConfidential &&
         token.blockchain === ctx.sourceToken.blockchain &&
         config.enableAutoTokensSwitching
       ) {

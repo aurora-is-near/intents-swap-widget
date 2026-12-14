@@ -11,12 +11,14 @@ type Props = {
       onClick?: never;
       actionLabel?: never;
       actionType?: never;
+      actionState?: never;
     }
   | {
       hasAction: true;
       onClick: () => void;
       actionLabel: string;
       actionType?: 'primary' | 'outlined';
+      actionState?: 'default' | 'loading';
     }
 );
 
@@ -26,6 +28,7 @@ export const TokensListPlaceholder = ({
   hasAction = false,
   actionLabel,
   actionType = 'primary',
+  actionState = 'default',
   className,
   onClick,
 }: Props) => (
@@ -42,6 +45,7 @@ export const TokensListPlaceholder = ({
       <Button
         size="md"
         className="w-fit mt-sw-lg"
+        state={actionState}
         onClick={onClick}
         {...(actionType === 'outlined'
           ? { variant: 'outlined' }

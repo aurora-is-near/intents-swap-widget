@@ -5,6 +5,7 @@ import { QuoteError } from '@/errors';
 import { fireEvent, moveTo } from '@/machine';
 import { guardStates } from '@/machine/guards';
 import { useMakeQuote } from '@/hooks/useMakeQuote';
+import { useConfidentialSignInRequired } from '@/hooks/useConfidentialSession';
 import { useComputedSnapshot, useUnsafeSnapshot } from '@/machine/snap';
 import { validateInputAndMoveTo } from '@/machine/events/validateInputAndMoveTo';
 import type { FetchQuoteOptions } from '@/types/quote';
@@ -34,9 +35,15 @@ export const useMakeQuoteEffect = ({
   const isBlocked =
     ctx.isDepositFromExternalWallet && !!ctx.sourceToken?.isIntent;
 
+  // A confidential swap is quoted once the user has signed in (the submit
+  // button asks them to), and again as soon as they have.
+  const { isRequired: isConfidentialSignInRequired } =
+    useConfidentialSignInRequired();
+
   const shouldRun =
     isEnabled &&
     !isBlocked &&
+    !isConfidentialSignInRequired &&
     !isNativeNearDeposit &&
     !ctx.areInputsValidating &&
     (!!fetchQuote || (!!apiKey && !fetchQuote));

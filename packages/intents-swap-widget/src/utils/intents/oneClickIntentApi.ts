@@ -1,5 +1,6 @@
 import { feeServiceApi } from '@/network';
 import { WidgetError } from '@/errors';
+import { bearerHeaders } from '@/utils/confidential/session';
 import type {
   GenerateIntentRequest,
   GenerateIntentResponse,
@@ -57,9 +58,12 @@ export function assertPreparedIntent(
 export const requestIntentForSigning = async ({
   apiKey,
   request,
+  accessToken,
 }: {
   apiKey?: string;
   request: GenerateIntentRequest;
+  /** The user's session, for a transfer from their confidential account. */
+  accessToken?: string;
 }): Promise<GenerateIntentResponse> => {
   if (!apiKey) {
     throw new WidgetError('API key is required to generate an intent');
@@ -68,6 +72,7 @@ export const requestIntentForSigning = async ({
   const { data } = await feeServiceApi.post<GenerateIntentResponse>(
     `/api/generate-intent/${apiKey}`,
     request,
+    { headers: bearerHeaders(accessToken) },
   );
 
   return data;
@@ -76,9 +81,12 @@ export const requestIntentForSigning = async ({
 export const submitSignedIntent = async ({
   apiKey,
   request,
+  accessToken,
 }: {
   apiKey?: string;
   request: SubmitIntentRequest;
+  /** The user's session, for a transfer from their confidential account. */
+  accessToken?: string;
 }): Promise<SubmitIntentResponse> => {
   if (!apiKey) {
     throw new WidgetError('API key is required to submit an intent');
@@ -87,6 +95,7 @@ export const submitSignedIntent = async ({
   const { data } = await feeServiceApi.post<SubmitIntentResponse>(
     `/api/submit-intent/${apiKey}`,
     request,
+    { headers: bearerHeaders(accessToken) },
   );
 
   return data;

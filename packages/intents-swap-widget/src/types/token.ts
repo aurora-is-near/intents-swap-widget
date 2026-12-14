@@ -13,6 +13,11 @@ export type SimpleToken = {
 export type Token = Omit<SimpleToken, 'icon'> & {
   icon: string;
   isIntent: boolean;
+  /**
+   * Held on Confidential Intents rather than the public NEAR Intents account.
+   * Always set alongside `isIntent`.
+   */
+  isConfidential?: boolean;
   chainName: string;
   name: string;
 };

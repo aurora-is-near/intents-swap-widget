@@ -64,12 +64,16 @@ import XlayerIcon from './xlayer.svg';
 import HypercoreIcon from './hypercore.svg';
 import HoodIcon from './hood.svg';
 import NearIntentsIcon from './intents.svg';
+import { ConfidentialIntentsIcon } from './ConfidentialIntentsIcon';
 
 export { MaskPrivacy } from './MaskPrivacy';
 export type { MaskPrivacyProps } from './MaskPrivacy';
 
 export const UNKNOWN_ICON: React.ReactElement = <UnknownIcon />;
 export const NEAR_INTENTS_ICON: React.ReactElement = <NearIntentsIcon />;
+export const CONFIDENTIAL_INTENTS_ICON: React.ReactElement = (
+  <ConfidentialIntentsIcon />
+);
 
 export const CHAIN_ICONS: Record<
   Chains,

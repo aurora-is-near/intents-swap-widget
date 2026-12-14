@@ -38,6 +38,11 @@ import {
 } from '@/utils/getDryQuoteAddress';
 import { getChainIncidents } from '@/utils/feeServiceIncidents';
 import { findQuoteIncident } from '@/utils/incidents/findQuoteIncident';
+import {
+  bearerHeaders,
+  getConfidentialAccessToken,
+} from '@/utils/confidential/session';
+import { toConfidentialRail } from '@/utils/confidential/rails';
 
 import type { AppFee, Quote } from '../types';
 
@@ -116,7 +121,10 @@ export const useMakeQuote = () => {
   const requestQuote = useCallback(
     async (
       data: QuoteRequest,
-      metadata: { isRefetch?: boolean },
+      {
+        accessToken,
+        ...metadata
+      }: { isRefetch?: boolean; accessToken?: string },
     ): Promise<QuoteRequestResult> => {
       const { signal } = abortController.current;
 
@@ -125,6 +133,7 @@ export const useMakeQuote = () => {
           quote: await fetchQuote(data, {
             ...metadata,
             signal,
+            accessToken,
           }),
         };
       }
@@ -136,7 +145,8 @@ export const useMakeQuote = () => {
         // no need for extra check API will return missing API key error
         `/api/quote/${apiKey ?? ''}`,
         data,
-        { signal },
+        // Quotes on the user's confidential account need their session.
+        { signal, headers: bearerHeaders(accessToken) },
       );
 
       return {
@@ -229,6 +239,13 @@ export const useMakeQuote = () => {
       });
     }
 
+    // A dry quote only shows a price, which is the same on either rail, so it
+    // stays on the public one: it needs no session and no real account.
+    const isConfidentialSource = !isDry && !!ctx.sourceToken.isConfidential;
+    const isConfidentialTarget = !isDry && !!ctx.targetToken.isConfidential;
+
+    // Supersede the previous quote before anything is awaited, so a quote
+    // cancelled or superseded meanwhile is dropped rather than sent.
     if (request.current) {
       abortController.current.abort('Abort previous quote (auto)');
       abortController.current = new AbortController();
@@ -237,6 +254,28 @@ export const useMakeQuote = () => {
     // Tells whether this quote was superseded or cancelled while its failure
     // was still being explained.
     const { signal } = abortController.current;
+
+    let accessToken: string | undefined;
+
+    if (isConfidentialSource || isConfidentialTarget) {
+      accessToken = await getConfidentialAccessToken(apiKey, intentsAccountId);
+
+      if (signal.aborted) {
+        return undefined;
+      }
+
+      if (!accessToken) {
+        throw new QuoteError({
+          code: 'QUOTE_INVALID_INITIAL',
+          meta: {
+            isDry,
+            message: 'Sign in to Confidential Intents to swap these funds',
+          },
+        });
+      }
+    }
+
+    const quoteOptions = { ...options, accessToken };
 
     let quoteResult: QuoteRequestResult;
 
@@ -464,14 +503,23 @@ export const useMakeQuote = () => {
             ...commonQuoteParams,
             ...filteredExtraQuoteParameters,
             recipient: recipientIntentsAccountId,
-            recipientType: QuoteRequest.recipientType.INTENTS,
-            depositType: QuoteRequest.depositType.INTENTS,
+            recipientType: toConfidentialRail(
+              QuoteRequest.recipientType.INTENTS,
+              isConfidentialTarget,
+            ) as QuoteRequest.recipientType,
+            depositType: toConfidentialRail(
+              QuoteRequest.depositType.INTENTS,
+              isConfidentialSource,
+            ) as QuoteRequest.depositType,
 
             // Refund
             refundTo: recipientIntentsAccountId,
-            refundType: QuoteRequest.refundType.INTENTS,
+            refundType: toConfidentialRail(
+              QuoteRequest.refundType.INTENTS,
+              isConfidentialSource,
+            ) as QuoteRequest.refundType,
           },
-          options,
+          quoteOptions,
         );
 
         quoteResult = await request.current;
@@ -500,11 +548,15 @@ export const useMakeQuote = () => {
           ...commonQuoteParams,
           ...filteredExtraQuoteParameters,
           recipient,
-          recipientType: ctx.targetToken.isIntent
-            ? QuoteRequest.recipientType.INTENTS
-            : QuoteRequest.recipientType.DESTINATION_CHAIN,
-          depositType: getDepositType(
-            ctx.sourceToken,
+          recipientType: toConfidentialRail(
+            ctx.targetToken.isIntent
+              ? QuoteRequest.recipientType.INTENTS
+              : QuoteRequest.recipientType.DESTINATION_CHAIN,
+            isConfidentialTarget,
+          ) as QuoteRequest.recipientType,
+          depositType: toConfidentialRail(
+            getDepositType(ctx.sourceToken),
+            isConfidentialSource,
           ) as QuoteRequest.depositType,
 
           // Refund. For Aurora-VC deposits, 1Click requires refundType
@@ -516,7 +568,10 @@ export const useMakeQuote = () => {
             : getRefundTo(),
           refundType: isUserDefinedRefundAddress
             ? QuoteRequest.refundType.ORIGIN_CHAIN
-            : getRefundType(),
+            : (toConfidentialRail(
+                getRefundType(),
+                isConfidentialSource,
+              ) as QuoteRequest.refundType),
 
           depositMode:
             ctx.sourceToken.blockchain === 'stellar'
@@ -524,7 +579,7 @@ export const useMakeQuote = () => {
               : QuoteRequest.depositMode.SIMPLE,
         };
 
-        request.current = requestQuote(externalQuoteParams, options);
+        request.current = requestQuote(externalQuoteParams, quoteOptions);
 
         try {
           quoteResult = await request.current;
@@ -546,7 +601,7 @@ export const useMakeQuote = () => {
 
           request.current = requestQuote(
             { ...externalQuoteParams, amount: retryAmount },
-            options,
+            quoteOptions,
           );
 
           quoteResult = await request.current;
@@ -679,6 +734,7 @@ export const useMakeQuote = () => {
       ...quoteResult.quote,
       appFees: quoteResult.appFees,
       swapType: commonQuoteParams.swapType,
+      isConfidential: isConfidentialSource || isConfidentialTarget,
       deadline: quoteResult.quote.deadline,
       depositAddress: quoteResult.quote.depositAddress,
       depositMemo: quoteResult.quote.depositMemo,

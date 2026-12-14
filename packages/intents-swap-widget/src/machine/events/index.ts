@@ -55,6 +55,7 @@ import {
   confidentialModeSet,
   type ConfidentialModeSetPayload,
 } from './confidentialModeSet';
+import { confidentialTokensUnset } from './confidentialTokensUnset';
 
 export type TradeEvents = {
   reset: ResetPayload;
@@ -82,6 +83,7 @@ export type TradeEvents = {
   setInputsValidating: InputsValidatingPayload;
   unsupportedChainSet: UnsupportedChainSetPayload;
   confidentialModeSet: ConfidentialModeSetPayload;
+  confidentialTokensUnset: null;
 };
 
 const onEvent = <E extends keyof TradeEvents>(
@@ -116,6 +118,7 @@ export const registerEvents = () => {
   onEvent('reset', reset);
   onEvent('unsupportedChainSet', unsupportedChainSet);
   onEvent('confidentialModeSet', confidentialModeSet);
+  onEvent('confidentialTokensUnset', confidentialTokensUnset);
 
   // use with caution since these just return a boolean flag and set
   // a specific error to the context

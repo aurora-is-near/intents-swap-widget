@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { useBalancesUpdate } from '@/context/BalancesUpdateContext';
 import { useAlchemyBalanceIntegration } from '@/ext/alchemy';
+import { CONFIDENTIAL_BALANCES_QUERY_KEY } from '@/hooks/useConfidentialBalance';
 import { logger } from '@/logger';
 import type { ListenerProps } from './types';
 import { useConfig } from '../../config';
@@ -45,6 +46,9 @@ export const useBalancesUpdateEffect = ({
 
       try {
         await queryClient.invalidateQueries({ queryKey: ['intentsBalances'] });
+        await queryClient.invalidateQueries({
+          queryKey: [CONFIDENTIAL_BALANCES_QUERY_KEY],
+        });
         await queryClient.invalidateQueries({ queryKey: ['tokenBalance'] });
 
         if (alchemyApiKey && !signal.aborted) {

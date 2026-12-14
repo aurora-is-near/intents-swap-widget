@@ -7,20 +7,26 @@ import { useConfig } from '@/config';
 import { Hr } from '@/components/Hr';
 import { AllNetworksIcon } from '@/components/AllNetworksIcon';
 import { useChains } from '@/hooks/useChains';
+import { useIsConfidentialNetworkAvailable } from '@/hooks/useConfidentialSession';
 import { useTheme } from '@/hooks/useTheme';
 import { notReachable } from '@/utils/notReachable';
 import { useTypedTranslation } from '@/localisation';
-import { CHAIN_ICONS, NEAR_INTENTS_ICON, UNKNOWN_ICON } from '@/icons';
+import {
+  CHAIN_ICONS,
+  CONFIDENTIAL_INTENTS_ICON,
+  NEAR_INTENTS_ICON,
+  UNKNOWN_ICON,
+} from '@/icons';
 import { getThemeCssVariables } from '@/theme/getThemeCssVariables';
-import type { Chains, ChainsFilter } from '@/types/chain';
+import type { ChainsFilter, TokenListChain } from '@/types/chain';
 import { ChainItem } from './ChainItem';
 
-type Msg = { type: 'on_click_chain'; chain: 'all' | 'intents' | Chains };
+type Msg = { type: 'on_click_chain'; chain: TokenListChain };
 
 type Props = {
   variant: 'source' | 'target';
   chainsFilter: ChainsFilter;
-  selected: 'all' | 'intents' | Chains;
+  selected: TokenListChain;
   onMsg: (msg: Msg) => void;
 };
 
@@ -40,7 +46,13 @@ export const ChainsDropdown = ({
   const hasIntentsAccountMenuItem =
     enableAccountAbstraction && chainsFilter.intents !== 'none';
 
-  const numberOfItems = chains.length + (hasIntentsAccountMenuItem ? 1 : 0);
+  const hasConfidentialMenuItem =
+    useIsConfidentialNetworkAvailable(chainsFilter);
+
+  const numberOfItems =
+    chains.length +
+    (hasIntentsAccountMenuItem ? 1 : 0) +
+    (hasConfidentialMenuItem ? 1 : 0);
 
   if (numberOfItems < 2) {
     return null;
@@ -132,10 +144,36 @@ export const ChainsDropdown = ({
                     </MenuItem>
                   )}
 
+                  {hasConfidentialMenuItem && (
+                    <MenuItem>
+                      {({ focus }) => (
+                        <ChainItem
+                          chain="confidential"
+                          label="Confidential Intents"
+                          isSelected={selected === 'confidential'}
+                          isFocused={focus}
+                          icon={CONFIDENTIAL_INTENTS_ICON}
+                          onMsg={(msg) => {
+                            switch (msg.type) {
+                              case 'on_click_chain':
+                                close();
+                                onMsg(msg);
+                                break;
+                              default:
+                                notReachable(msg.type, { throwError: false });
+                            }
+                          }}
+                        />
+                      )}
+                    </MenuItem>
+                  )}
+
                   {!!chains.length &&
-                    !!(chains.length > 1 || hasIntentsAccountMenuItem) && (
-                      <Hr className="shrink-0 my-sw-sm bg-sw-gray-700" />
-                    )}
+                    !!(
+                      chains.length > 1 ||
+                      !!hasIntentsAccountMenuItem ||
+                      hasConfidentialMenuItem
+                    ) && <Hr className="shrink-0 my-sw-sm bg-sw-gray-700" />}
 
                   {chains.map((chain) => {
                     return (

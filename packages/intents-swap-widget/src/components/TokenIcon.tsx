@@ -1,6 +1,11 @@
 import { cn } from '@/utils';
 import { TOKENS_DATA } from '@/constants/tokens';
-import { ASSET_ICONS, CHAIN_ICONS, UNKNOWN_ICON } from '@/icons';
+import {
+  ASSET_ICONS,
+  CHAIN_ICONS,
+  CONFIDENTIAL_INTENTS_ICON,
+  UNKNOWN_ICON,
+} from '@/icons';
 import type { Token } from '@/types/token';
 import { Icon } from './Icon';
 
@@ -19,9 +24,16 @@ export const TokenIcon = ({
   size = 'md',
   hideChainIcon,
 }: TokenItemProps) => {
-  const showChainIcon = !token.isIntent && !hideChainIcon;
+  // A confidential token is badged with Confidential Intents in place of a
+  // chain, so it can't be mistaken for its NEAR Intents counterpart.
+  const showChainIcon =
+    (!token.isIntent || !!token.isConfidential) && !hideChainIcon;
+
   const tokenSymbolLowerCase = token.symbol.toLowerCase();
-  const chainIcon = CHAIN_ICONS[token.blockchain] ?? UNKNOWN_ICON;
+  const chainIcon = token.isConfidential
+    ? CONFIDENTIAL_INTENTS_ICON
+    : (CHAIN_ICONS[token.blockchain] ?? UNKNOWN_ICON);
+
   const tokenIcon =
     ASSET_ICONS[tokenSymbolLowerCase] ??
     TOKENS_DATA[tokenSymbolLowerCase]?.icon;
@@ -45,7 +57,9 @@ export const TokenIcon = ({
             size={16}
             radius={BORDER_RADIUS}
             icon={chainIcon}
-            label={token.chainName}
+            label={
+              token.isConfidential ? 'Confidential Intents' : token.chainName
+            }
           />
         </div>
       )}

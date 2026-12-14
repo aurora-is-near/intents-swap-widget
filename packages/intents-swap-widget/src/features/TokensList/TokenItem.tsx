@@ -86,7 +86,7 @@ export const TokenItem = ({
               <span className="text-sw-label-md text-sw-gray-300 shrink-0">
                 {token.symbol}
               </span>{' '}
-              <span className="text-sw-label-sm text-sw-gray-300 min-w-0 truncate">{`on Near Intents ${token.chainName.toLowerCase() !== 'near' && hasBalance ? `(${token.chainName})` : ''}`}</span>
+              <span className="text-sw-label-sm text-sw-gray-300 min-w-0 truncate">{`on ${token.isConfidential ? 'Confidential Intents' : 'Near Intents'} ${token.chainName.toLowerCase() !== 'near' && hasBalance ? `(${token.chainName})` : ''}`}</span>
             </div>
           ) : (
             <div className="flex min-w-0 items-center gap-sw-xs">

@@ -10,7 +10,7 @@ import { getTokenBalanceKey } from '@/utils/intents/getTokenBalanceKey';
 import { useTypedTranslation } from '@/localisation';
 import { useConfig } from '@/config';
 
-import type { Chains, ChainsFilter } from '@/types/chain';
+import type { ChainsFilter, TokenListChain } from '@/types/chain';
 import type { Token } from '@/types/token';
 import { useSupportedChains } from '../../hooks/useSupportedChains';
 import type { ListGroup } from './types';
@@ -30,6 +30,7 @@ import { TokensListPlaceholder } from './TokensListPlaceholder';
 import { RefreshBalanceButton } from './RefreshBalanceButton';
 import { useFocusOnList } from './hooks';
 import { TokenItem } from './TokenItem';
+import { ConfidentialAccessGate } from './ConfidentialAccessGate';
 
 type Msg =
   | { type: 'on_select_token'; token: Token }
@@ -42,13 +43,13 @@ type Props = {
   showBalances: boolean;
   keyboardNavigationEnabled: boolean;
   chainsFilter: ChainsFilter;
-  selectedChain: 'all' | 'intents' | Chains;
+  selectedChain: TokenListChain;
   chainIsNotSupported: boolean;
   className?: string;
   onMsg: (msg: Msg) => void;
 };
 
-export const TokensList = ({
+const TokensListContent = ({
   variant,
   search,
   className,
@@ -93,7 +94,13 @@ export const TokensList = ({
     return [
       ...(filteredTokens.intents.length > 0
         ? [
-            { label: 'Near Intents', count: filteredTokens.intents.length },
+            {
+              label:
+                selectedChain === 'confidential'
+                  ? t('tokens.list.confidential.label', 'Confidential Intents')
+                  : 'Near Intents',
+              count: filteredTokens.intents.length,
+            },
             { tokens: filteredTokens.intents },
           ]
         : []),
@@ -107,7 +114,13 @@ export const TokensList = ({
           ]
         : []),
     ].filter(Boolean) as ListGroup<0 | 2 | 4>;
-  }, [filteredTokens.wallet, filteredTokens.intents, chainIsNotSupported]);
+  }, [
+    filteredTokens.wallet,
+    filteredTokens.intents,
+    chainIsNotSupported,
+    selectedChain,
+    t,
+  ]);
 
   const tokensList = areTokensGrouped ? tokensBySection : tokensUngrouped;
 
@@ -270,6 +283,22 @@ export const TokensList = ({
 
     case 'NO_TOKENS':
     default:
+      if (selectedChain === 'confidential') {
+        return (
+          <TokensListPlaceholder
+            className="pt-sw-5xl pb-sw-5xl"
+            subHeading={t(
+              'tokens.list.noBalanceOnApp.subLabel',
+              'Deposit funds to get started',
+            )}
+            heading={t(
+              'tokens.list.noConfidentialBalance.label',
+              'You have no balances on Confidential Intents',
+            )}
+          />
+        );
+      }
+
       // The "no balances on Near Intents" copy only makes sense for the Intents
       // view; any other chain filter gets a neutral empty state.
       return selectedChain === 'intents' ? (
@@ -296,3 +325,12 @@ export const TokensList = ({
       );
   }
 };
+
+export const TokensList = (props: Props) =>
+  props.selectedChain === 'confidential' ? (
+    <ConfidentialAccessGate className="pt-sw-5xl pb-sw-5xl">
+      <TokensListContent {...props} />
+    </ConfidentialAccessGate>
+  ) : (
+    <TokensListContent {...props} />
+  );

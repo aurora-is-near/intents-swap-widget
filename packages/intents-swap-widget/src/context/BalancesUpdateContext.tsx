@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { useMergedBalance } from '@/hooks/useMergedBalance';
+import { CONFIDENTIAL_BALANCES_QUERY_KEY } from '@/hooks/useConfidentialBalance';
 import type { TokenBalance } from '@/types/token';
 
 export type PendingEntry = {
@@ -43,6 +44,9 @@ const BalancesUpdateProviderInner = ({ children }: { children: ReactNode }) => {
   const refresh = useCallback(() => {
     void (async () => {
       await queryClient.invalidateQueries({ queryKey: ['intentsBalances'] });
+      await queryClient.invalidateQueries({
+        queryKey: [CONFIDENTIAL_BALANCES_QUERY_KEY],
+      });
       await queryClient.invalidateQueries({ queryKey: ['tokenBalance'] });
     })();
   }, [queryClient]);

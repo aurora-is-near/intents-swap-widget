@@ -6,6 +6,11 @@ export { useMakeQuote } from './useMakeQuote';
 export { useMakeTransfer } from './useMakeTransfer';
 export { useMakeQuoteTransfer } from './useMakeQuoteTransfer';
 export { useMergedBalance } from './useMergedBalance';
+export { useConfidentialBalance } from './useConfidentialBalance';
+export {
+  useConfidentialSession,
+  useIsConfidentialNetworkAvailable,
+} from './useConfidentialSession';
 export { useSwitchChain } from './useSwitchChain';
 export { useUnsupportedChain } from './useUnsupportedChain';
 export { useTokenInputPair } from './useTokenInputPair';

@@ -4,33 +4,24 @@ import { snakeCase } from 'change-case';
 import { logger } from '@/logger';
 import { useConfig } from '@/config';
 import { TransferError } from '@/errors';
-import { notReachable } from '@/utils/notReachable';
-import { localStorageTyped } from '@/utils/localstorage';
-import { queryContract } from '@/utils/near/queryContract';
 import { isErrorLikeObject } from '@/utils/isErrorLikeObject';
-import { IntentSignerPrivy } from '@/utils/intents/signers/privy';
-import { IntentSignerStellar } from '@/utils/intents/signers/stellar';
-import { IntentSignerWebAuthn } from '@/utils/intents/signers/webauthn';
-import { createNearWalletSigner } from '@/utils/intents/signers/near';
 import { getResponseErrorMessage } from '@/utils/getResponseErrorMessage';
+import { getConfidentialAccessToken } from '@/utils/confidential/session';
+import { createIntentSigner } from '@/utils/intents/signers/createIntentSigner';
 import { getIntentsAccountId } from '@/utils/intents/getIntentsAccountId';
 import { getTransactionLink } from '@/utils/formatters/getTransactionLink';
 import { isUserDeniedSigning } from '@/utils/checkers/isUserDeniedSigning';
 import { useComputedSnapshot, useUnsafeSnapshot } from '@/machine/snap';
-import { FALLBACK_REFERRAL, INTENTS_CONTRACT } from '@/constants';
+import { FALLBACK_REFERRAL } from '@/constants';
 import {
   assertPreparedIntent,
   requestIntentForSigning,
   submitSignedIntent,
 } from '@/utils/intents/oneClickIntentApi';
 
-import type { PreparedIntentSigner } from '@/utils/intents/signers/types';
-import type { NearWalletBase as NearWallet } from '@/types/near';
 import type { TransferResult } from '@/types/transfer';
 import type { Context } from '@/machine/context';
 
-import { IntentSignerSolana } from '../utils/intents/signers/solana';
-import { generateRandomBytes } from '../utils/near/getRandomBytes';
 import type { Providers } from '../types/providers';
 import type { Plugins } from '../types/connectors';
 
@@ -56,89 +47,8 @@ const getDepositAddress = (ctx: Context) => {
   return ctx.quote.depositAddress;
 };
 
-const validateNearPublicKey = async (
-  nearProvider: NearWallet,
-  walletAddress: string,
-) => {
-  let publicKey = localStorageTyped.getItem('nearWalletsPk')[walletAddress];
-
-  if (!nearProvider.signMessage) {
-    throw new TransferError({
-      code: 'DIRECT_TRANSFER_ERROR',
-      meta: { message: "Your wallet doesn't support signing messages" },
-    });
-  }
-
-  if (!publicKey) {
-    try {
-      const res = await nearProvider.signMessage({
-        message: 'Authenticate',
-        recipient: 'intents.near',
-        nonce: Buffer.from(generateRandomBytes(32)),
-      });
-
-      if (!res) {
-        throw new TransferError({
-          code: 'DIRECT_TRANSFER_ERROR',
-          meta: { message: 'Signing message failed' },
-        });
-      }
-
-      publicKey = res.publicKey;
-      localStorageTyped.setItem('nearWalletsPk', {
-        [walletAddress]: res.publicKey,
-      });
-    } catch (e: unknown) {
-      throw new TransferError({
-        code: 'DIRECT_TRANSFER_ERROR',
-        meta: { message: "Your wallet doesn't support signing messages" },
-      });
-    }
-  }
-
-  const accountId = getIntentsAccountId({
-    walletAddress,
-    addressType: 'near',
-  });
-
-  const hasPublicKey = await queryContract({
-    contractId: INTENTS_CONTRACT,
-    methodName: 'has_public_key',
-    args: {
-      account_id: accountId,
-      public_key: publicKey,
-    },
-  });
-
-  if (!hasPublicKey) {
-    try {
-      await nearProvider.signAndSendTransactions({
-        transactions: [
-          {
-            receiverId: INTENTS_CONTRACT,
-            signerId: walletAddress,
-            actions: [
-              {
-                type: 'FunctionCall',
-                params: {
-                  methodName: 'add_public_key',
-                  args: { public_key: publicKey },
-                  gas: '100000000000000',
-                  deposit: '1',
-                },
-              },
-            ],
-          },
-        ],
-      });
-    } catch (e: unknown) {
-      throw new TransferError({
-        code: 'DIRECT_TRANSFER_ERROR',
-        meta: { message: 'Unable to add public key to intents account' },
-      });
-    }
-  }
-};
+const CONFIDENTIAL_SIGN_IN_MESSAGE =
+  'Sign in to Confidential Intents to swap these funds';
 
 export const useMakeIntentsTransfer = ({
   providers,
@@ -187,101 +97,12 @@ export const useMakeIntentsTransfer = ({
       });
     }
 
-    let signer: PreparedIntentSigner;
-
-    switch (intentsAccountType) {
-      case 'evm':
-        if (!providers?.evm) {
-          throw new TransferError({
-            code: 'TRANSFER_INVALID_INITIAL',
-            meta: { message: 'No EVM provider configured' },
-          });
-        }
-
-        logger.debug('[WIDGET] Use EVM signer for transfer.');
-        signer = new IntentSignerPrivy(
-          { walletAddress: ctx.walletAddress },
-          providers.evm,
-        );
-        break;
-
-      case 'sol':
-        if (!providers?.sol) {
-          throw new TransferError({
-            code: 'TRANSFER_INVALID_INITIAL',
-            meta: { message: 'No SOL provider configured' },
-          });
-        }
-
-        logger.debug('[WIDGET] Use SOL signer for transfer.');
-        signer = new IntentSignerSolana(
-          { walletAddress: ctx.walletAddress },
-          providers.sol,
-        );
-        break;
-
-      case 'near': {
-        if (!providers?.near) {
-          throw new TransferError({
-            code: 'TRANSFER_INVALID_INITIAL',
-            meta: { message: 'No NEAR provider configured' },
-          });
-        }
-
-        logger.debug('[WIDGET] Use NEAR signer for transfer.');
-        await validateNearPublicKey(providers.near(), ctx.walletAddress);
-
-        signer = createNearWalletSigner({
-          walletAddress: ctx.walletAddress,
-          getProvider: providers.near,
-        });
-        break;
-      }
-
-      case 'stellar': {
-        if (!providers?.stellar) {
-          throw new TransferError({
-            code: 'TRANSFER_INVALID_INITIAL',
-            meta: { message: 'No Stellar provider configured' },
-          });
-        }
-
-        const stellarPlugin = plugins?.stellar;
-
-        if (!stellarPlugin) {
-          throw new TransferError({
-            code: 'TRANSFER_INVALID_INITIAL',
-            meta: { message: 'No Stellar network plugin configured' },
-          });
-        }
-
-        logger.debug('[WIDGET] Use Stellar signer for transfer.');
-        signer = new IntentSignerStellar(
-          { walletAddress: ctx.walletAddress },
-          providers.stellar,
-          stellarPlugin,
-        );
-        break;
-      }
-
-      case 'webauthn':
-        if (!providers?.webauthn) {
-          throw new TransferError({
-            code: 'TRANSFER_INVALID_INITIAL',
-            meta: { message: 'No passkey provider configured' },
-          });
-        }
-
-        logger.debug('[WIDGET] Use passkey signer for transfer.');
-        signer = new IntentSignerWebAuthn(
-          { walletAddress: ctx.walletAddress },
-          providers.webauthn,
-        );
-        break;
-
-      default:
-        notReachable(intentsAccountType);
-    }
+    const signer = await createIntentSigner({
+      intentsAccountType,
+      walletAddress: ctx.walletAddress,
+      providers,
+      plugins,
+    });
 
     const signerId = getIntentsAccountId({
       walletAddress: ctx.walletAddress,
@@ -306,6 +127,19 @@ export const useMakeIntentsTransfer = ({
 
     const depositAddress = getDepositAddress(ctx);
 
+    // Funds on Confidential Intents move only with the user's session.
+    const isConfidential = !!ctx.sourceToken.isConfidential;
+    const accessToken = isConfidential
+      ? await getConfidentialAccessToken(apiKey, signerId)
+      : undefined;
+
+    if (isConfidential && !accessToken) {
+      throw new TransferError({
+        code: 'DIRECT_TRANSFER_ERROR',
+        meta: { message: CONFIDENTIAL_SIGN_IN_MESSAGE },
+      });
+    }
+
     onPending('WAITING_CONFIRMATION');
 
     try {
@@ -317,6 +151,7 @@ export const useMakeIntentsTransfer = ({
 
       const generated = await requestIntentForSigning({
         apiKey,
+        accessToken,
         request: {
           type: 'swap_transfer',
           standard: signer.standard,
@@ -334,14 +169,37 @@ export const useMakeIntentsTransfer = ({
       const signedData = await signer.signIntent(generated.intent);
 
       onPending('PROCESSING');
+
+      // Signing can take minutes (hardware wallets, WalletConnect), so the
+      // session's token is fetched again, refreshed if it is about to expire.
+      const submitAccessToken = isConfidential
+        ? await getConfidentialAccessToken(apiKey, signerId)
+        : undefined;
+
+      if (isConfidential && !submitAccessToken) {
+        throw new Error(CONFIDENTIAL_SIGN_IN_MESSAGE);
+      }
+
       logger.debug('[WIDGET] Submit signed intent to 1Click.');
       const submitted = await submitSignedIntent({
         apiKey,
+        accessToken: submitAccessToken,
         request: { type: 'swap_transfer', signedData },
       });
 
       if (!submitted.intentHash) {
         throw new Error('1Click returned no intent hash');
+      }
+
+      // A confidential intent settles off the public intents.near chain, so
+      // there is no transaction to wait for: 1Click's status reports progress.
+      if (isConfidential) {
+        return {
+          intent: submitted.intentHash,
+          hash: submitted.intentHash,
+          transactionLink: getTransactionLink(depositAddress),
+          isOneClickDeposit: true,
+        };
       }
 
       logger.debug('[WIDGET] Wait for intent settlement.', {

@@ -1,15 +1,15 @@
-import type { Chains, ChainsFilter } from '@/types/chain';
+import type { Chains, ChainsFilter, TokenListChain } from '@/types/chain';
 import type { Token, TokenBalances } from '@/types/token';
 import { getTokenBalanceKey } from '../intents/getTokenBalanceKey';
 import { showEveryTargetIntentBalances } from '../checkers/showEveryTargetIntentBalances';
 
 type Options = {
   search: string;
-  selectedChain: Chains | 'all' | 'intents';
+  selectedChain: TokenListChain;
   chainsFilter: ChainsFilter;
   supportedChains: ReadonlyArray<Chains>;
   intentBalances: TokenBalances;
-  /** Wallet (and intents) balances, by `getTokenBalanceKey`. */
+  /** Wallet, intents and confidential balances, by `getTokenBalanceKey`. */
   walletBalances: TokenBalances;
   uniqueIntentTokenIds: string[];
 };
@@ -28,6 +28,24 @@ export const createFilterBySelectedChain = (options: Options) => {
   const includeHeldIntentBalances = showEveryTargetIntentBalances();
 
   return (token: Token) => {
+    // Confidential Intents tokens are listed under their own network only.
+    if (!!token.isConfidential || selectedChain === 'confidential') {
+      if (
+        !token.isConfidential ||
+        selectedChain !== 'confidential' ||
+        chainsFilter.intents === 'none'
+      ) {
+        return false;
+      }
+
+      const balance = walletBalances[getTokenBalanceKey(token)];
+      const hasBalance = !!balance && balance !== '0';
+
+      return chainsFilter.intents === 'with-balance'
+        ? hasBalance
+        : hasBalance || uniqueIntentTokenIds.includes(token.assetId);
+    }
+
     if (
       token.isIntent &&
       (chainsFilter.intents === 'none' ||

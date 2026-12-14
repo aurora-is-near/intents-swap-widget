@@ -377,15 +377,25 @@ default of calling the
 For example, you might want to use this proxy quotes via your own API endpoint
 and insert some additional data based on your backend logic.
 
+When a quote moves the user's [Confidential Intents](#confidentialmode)
+balance, the second argument also carries `accessToken`, the user's session.
+Send it with the quote request as `Authorization: Bearer <accessToken>`: 1Click
+refuses confidential quotes without it.
+
 #### Example
 
 ```ts
 const config = {
-  fetchQuote: async (data, { signal }) => {
+  fetchQuote: async (data, { signal, accessToken }) => {
     const res = await axios.post(
     'https://my.proxy.com/quote',
       data,
-      { signal },
+      {
+        signal,
+        headers: accessToken
+          ? { Authorization: `Bearer ${accessToken}` }
+          : undefined,
+      },
     );
 
     return res.data;
@@ -530,6 +540,10 @@ More information: [1Click API Documentation](https://docs.near-intents.org/api-r
 
 Allows you to configure how the widget supports [confidential intents](https://docs.intents.aurora.dev/confidential-intents).
 Allowed values: `public` - no confidential swaps, `confidential` - all swaps are confidential, `user-choice` - user may toggle confidential mode by themselves.
+
+While the widget is in confidential mode and [`enableAccountAbstraction`](#enableaccountabstraction) is on, the token selector also offers a **Confidential Intents** network listing the user's confidential balances, which they can swap from and into. Confidential balances belong to the user, so the first time they open this network with a wallet connected they are asked to sign a message: it costs nothing and moves no funds. A named NEAR account must first register its key with NEAR Intents, so the first time, its wallet may also ask for a small one-off transaction. The session it opens lasts for the browser tab.
+
+Signing in needs an [`apiKey`](#apikey) and an EVM or NEAR wallet: the network isn't offered to Solana, Stellar or passkey accounts, nor when [`intentsAccountId`](#intentsaccountid) names an account other than the connected wallet's.
 
 ### `allowSwapWithExternalWallet`
 

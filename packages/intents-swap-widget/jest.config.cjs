@@ -54,6 +54,11 @@ module.exports = {
   transformIgnorePatterns: [`node_modules/(?!(${nodeModulesToTransform})/)`],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    // ESM-only `exports` (an `import` condition alone), which Jest's resolver
+    // does not match: point it at the workspace package's build, which CI
+    // makes before running tests.
+    '^@aurora-is-near/intents-connect$':
+      '<rootDir>/../intents-connect/dist/index.js',
     '^@material-symbols-svg/react-rounded/(.*)$':
       '<rootDir>/jest-mock-icons.js',
     // reicon-react is ESM-only and its `exports` map offers no `require` or

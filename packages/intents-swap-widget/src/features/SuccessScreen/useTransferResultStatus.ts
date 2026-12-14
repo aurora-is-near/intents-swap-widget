@@ -44,6 +44,7 @@ export const useTransferResultStatus = (
   const { data: oneClickExecution } = useOneClickExecutionStatus({
     depositAddress,
     depositMemo,
+    isConfidential: isValidTransaction && !!ctx.quote.isConfidential,
     disabled: options?.disabled,
   });
 

@@ -15,6 +15,7 @@ export const useExternalDepositStatus = (
   return useOneClickExecutionStatus({
     depositAddress,
     depositMemo,
+    isConfidential: !!ctx.quote?.isConfidential,
     disabled: !isValidState,
   });
 };

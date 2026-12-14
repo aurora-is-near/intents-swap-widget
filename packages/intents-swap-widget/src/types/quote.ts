@@ -22,6 +22,11 @@ type QuoteResponseShort = Pick<
 type WithAppFees = {
   appFees?: readonly AppFee[];
   swapType?: QuoteRequest.swapType;
+  /**
+   * Whether the quote moves funds on the user's Confidential Intents account:
+   * its status is then only reported to their session.
+   */
+  isConfidential?: boolean;
 };
 
 export type QuoteDry = QuoteResponseShort &
@@ -59,4 +64,9 @@ export type SwapConfidentialMode = 'public' | 'confidential';
 export type FetchQuoteOptions = {
   isRefetch?: boolean;
   signal?: AbortSignal;
+  /**
+   * The user's Confidential Intents access token, when the quote moves their
+   * confidential funds. Send it to 1Click as `Authorization: Bearer <token>`.
+   */
+  accessToken?: string;
 };

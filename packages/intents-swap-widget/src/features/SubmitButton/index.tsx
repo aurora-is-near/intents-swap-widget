@@ -21,6 +21,7 @@ import { isBalanceSufficient } from '@/machine/guards/checks/isBalanceSufficient
 import { useSwitchChain } from '@/hooks/useSwitchChain';
 import { useMakeTransfer } from '@/hooks/useMakeTransfer';
 import { useWalletConnection } from '@/hooks/useWalletConnection';
+import { useConfidentialSignInRequired } from '@/hooks/useConfidentialSession';
 
 import { isNotEmptyAmount } from '@/utils/checkers/isNotEmptyAmount';
 import { isSameSendAddress } from '@/utils/near/isNearImplicitAccount';
@@ -371,6 +372,7 @@ const SubmitButtonBase = (props: Props) => {
     useSwitchChain({ providers });
 
   const SubmitErrorButton = useGetErrorButton(ctx);
+  const confidentialSignIn = useConfidentialSignInRequired();
 
   const onClick = async () => {
     // Check if chain switch is needed before transfer
@@ -419,6 +421,19 @@ const SubmitButtonBase = (props: Props) => {
     return (
       <Button state="loading" {...commonBtnProps}>
         {t('submit.pending.validating', 'Validating...')}
+      </Button>
+    );
+  }
+
+  // Confidential funds are quoted and moved only with the user's session.
+  if (confidentialSignIn.isRequired) {
+    return confidentialSignIn.isPending ? (
+      <Button state="loading" {...commonBtnProps}>
+        {t('submit.pending.confidentialSignIn', 'Waiting for signature…')}
+      </Button>
+    ) : (
+      <Button {...commonBtnProps} onClick={confidentialSignIn.signIn}>
+        {t('submit.confidentialSignIn', 'Sign in to Confidential Intents')}
       </Button>
     );
   }
