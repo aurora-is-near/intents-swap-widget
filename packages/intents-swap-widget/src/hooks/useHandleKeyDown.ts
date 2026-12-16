@@ -30,7 +30,10 @@ export const useHandleKeyDown = (
         return;
       }
 
-      if (key === 'Alphanumeric' && isAlphanumeric(event.key)) {
+      // Leave shortcuts such as Cmd/Ctrl+A/C/V to the browser.
+      const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
+
+      if (key === 'Alphanumeric' && !hasModifier && isAlphanumeric(event.key)) {
         onKeyPress(event.key);
 
         return;
