@@ -1,5 +1,6 @@
 import { createTokenSorter } from '@/utils/tokens/sort';
 import { createFilterByIntents } from '@/utils/tokens/filterByIntents';
+import { createFilterDeprecated } from '@/utils/tokens/filterDeprecated';
 import { createFilterBySearch } from '@/utils/tokens/filterBySearchString';
 import { createFilterBySelectedChain } from '@/utils/tokens/filterBySelectedChain';
 import type { Chains, ChainsFilter, TokenListChain } from '@/types/chain';
@@ -61,6 +62,7 @@ export const useTokensFiltered = ({
       : tokens;
 
   const filteredTokens = listedTokens
+    .filter(createFilterDeprecated(mergedBalance))
     .filter(createFilterBySearch({ search, chains }))
     .filter(
       createFilterBySelectedChain({
