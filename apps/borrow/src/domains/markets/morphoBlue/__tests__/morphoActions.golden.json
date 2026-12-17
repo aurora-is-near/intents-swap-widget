@@ -1,0 +1,465 @@
+[
+  {
+    "key": "borrow-eth-bridge-in",
+    "inputs": {
+      "chain": "base",
+      "collateral": "ETH",
+      "borrowAsset": "USDC",
+      "borrowAmount": "1500000000",
+      "recipient": "0x00000000000000000000000000000000000000bb",
+      "originAsset": "nep141:sol.omft.near",
+      "amount": "5000000000"
+    },
+    "resolution": {
+      "actionId": "morpho-blue-borrow",
+      "version": 1,
+      "executionChain": "base",
+      "actionSha256Hash": "c301aa69b661b01816c05da7b80e623120e2381d48b6d917fd980d2908e1cc84",
+      "execution": {
+        "dry": false,
+        "metadata": {
+          "intent": "morpho_borrow",
+          "title": "Borrow USDC against ETH on Morpho Base"
+        },
+        "outOperation": false,
+        "quote": {
+          "amount": "5000000000",
+          "destinationAsset": "nep141:base.omft.near",
+          "originAsset": "nep141:sol.omft.near",
+          "slippageTolerance": 100,
+          "swapType": "EXACT_INPUT"
+        },
+        "steps": [
+          {
+            "functionSignature": "deposit()",
+            "metadata": {
+              "description": "Wrap ETH to WETH for Morpho Blue",
+              "name": "Wrap ETH"
+            },
+            "parameters": [],
+            "to": "0x4200000000000000000000000000000000000006",
+            "value": "{MIN_AMOUNT_OUT}"
+          },
+          {
+            "functionSignature": "approve(address,uint256)",
+            "metadata": {
+              "description": "Allow Morpho Blue to take the WETH collateral",
+              "name": "Approve WETH"
+            },
+            "parameters": [
+              "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+              "{MIN_AMOUNT_OUT}"
+            ],
+            "to": "0x4200000000000000000000000000000000000006",
+            "value": "0"
+          },
+          {
+            "functionSignature": "supplyCollateral((address,address,address,address,uint256),uint256,address,bytes)",
+            "metadata": {
+              "description": "Supply WETH as collateral to the Morpho Blue market",
+              "name": "Supply WETH"
+            },
+            "parameters": [
+              [
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                "0x4200000000000000000000000000000000000006",
+                "0xFEa2D58cEfCb9fcb597723c6bAE66fFE4193aFE4",
+                "0x46415998764C29aB2a25CbeA6254146D50D22687",
+                "860000000000000000"
+              ],
+              "{MIN_AMOUNT_OUT}",
+              "{INTERMEDIARY}",
+              "0x"
+            ],
+            "to": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+            "value": "0"
+          },
+          {
+            "functionSignature": "borrow((address,address,address,address,uint256),uint256,uint256,address,address)",
+            "metadata": {
+              "description": "Borrow USDC from the Morpho Blue market against the collateral and send it to the recipient",
+              "name": "Borrow USDC"
+            },
+            "parameters": [
+              [
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                "0x4200000000000000000000000000000000000006",
+                "0xFEa2D58cEfCb9fcb597723c6bAE66fFE4193aFE4",
+                "0x46415998764C29aB2a25CbeA6254146D50D22687",
+                "860000000000000000"
+              ],
+              "1500000000",
+              "0",
+              "{INTERMEDIARY}",
+              "0x00000000000000000000000000000000000000bb"
+            ],
+            "to": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+            "value": "0"
+          }
+        ],
+        "type": "evm",
+        "version": "1.0"
+      }
+    }
+  },
+  {
+    "key": "borrow-cbbtc-steps-only",
+    "inputs": {
+      "chain": "base",
+      "collateral": "cbBTC",
+      "borrowAsset": "USDC",
+      "borrowAmount": "30000000000",
+      "recipient": "0x00000000000000000000000000000000000000bb",
+      "amount": "100000000"
+    },
+    "resolution": {
+      "actionId": "morpho-blue-borrow",
+      "version": 1,
+      "executionChain": "base",
+      "actionSha256Hash": "c301aa69b661b01816c05da7b80e623120e2381d48b6d917fd980d2908e1cc84",
+      "execution": {
+        "destinationAsset": "nep141:base-0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf.omft.near",
+        "dry": false,
+        "metadata": {
+          "intent": "morpho_borrow",
+          "title": "Borrow USDC against cbBTC on Morpho Base"
+        },
+        "steps": [
+          {
+            "functionSignature": "approve(address,uint256)",
+            "metadata": {
+              "description": "Allow Morpho Blue to take the cbBTC collateral",
+              "name": "Approve cbBTC"
+            },
+            "parameters": [
+              "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+              "100000000"
+            ],
+            "to": "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",
+            "value": "0"
+          },
+          {
+            "functionSignature": "supplyCollateral((address,address,address,address,uint256),uint256,address,bytes)",
+            "metadata": {
+              "description": "Supply cbBTC as collateral to the Morpho Blue market",
+              "name": "Supply cbBTC"
+            },
+            "parameters": [
+              [
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",
+                "0x663BECd10daE6C4A3Dcd89F1d76c1174199639B9",
+                "0x46415998764C29aB2a25CbeA6254146D50D22687",
+                "860000000000000000"
+              ],
+              "100000000",
+              "{INTERMEDIARY}",
+              "0x"
+            ],
+            "to": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+            "value": "0"
+          },
+          {
+            "functionSignature": "borrow((address,address,address,address,uint256),uint256,uint256,address,address)",
+            "metadata": {
+              "description": "Borrow USDC from the Morpho Blue market against the collateral and send it to the recipient",
+              "name": "Borrow USDC"
+            },
+            "parameters": [
+              [
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",
+                "0x663BECd10daE6C4A3Dcd89F1d76c1174199639B9",
+                "0x46415998764C29aB2a25CbeA6254146D50D22687",
+                "860000000000000000"
+              ],
+              "30000000000",
+              "0",
+              "{INTERMEDIARY}",
+              "0x00000000000000000000000000000000000000bb"
+            ],
+            "to": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+            "value": "0"
+          }
+        ],
+        "type": "evm",
+        "version": "1.0"
+      }
+    }
+  },
+  {
+    "key": "repay-eth-full-by-shares",
+    "inputs": {
+      "chain": "base",
+      "collateral": "ETH",
+      "debtAsset": "USDC",
+      "shares": "998765432101234567",
+      "originAsset": "nep141:sol.omft.near",
+      "amount": "1200000000",
+      "swapType": "EXACT_OUTPUT"
+    },
+    "resolution": {
+      "actionId": "morpho-blue-repay",
+      "version": 1,
+      "executionChain": "base",
+      "actionSha256Hash": "3c6acafd3410befcb80dd10c9eca36cafb71a5849eb839d8fb803ca715c42ebf",
+      "execution": {
+        "dry": false,
+        "metadata": {
+          "intent": "morpho_repay",
+          "title": "Repay USDC on Morpho Base"
+        },
+        "outOperation": false,
+        "quote": {
+          "amount": "1200000000",
+          "destinationAsset": "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near",
+          "originAsset": "nep141:sol.omft.near",
+          "slippageTolerance": 100,
+          "swapType": "EXACT_OUTPUT"
+        },
+        "steps": [
+          {
+            "functionSignature": "approve(address,uint256)",
+            "metadata": {
+              "description": "Allow Morpho Blue to take the USDC repayment",
+              "name": "Approve USDC"
+            },
+            "parameters": [
+              "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+              "{MIN_AMOUNT_OUT}"
+            ],
+            "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+            "value": "0"
+          },
+          {
+            "functionSignature": "repay((address,address,address,address,uint256),uint256,uint256,address,bytes)",
+            "metadata": {
+              "description": "Repay the whole USDC debt in the Morpho Blue market by its borrow shares",
+              "name": "Repay USDC"
+            },
+            "parameters": [
+              [
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                "0x4200000000000000000000000000000000000006",
+                "0xFEa2D58cEfCb9fcb597723c6bAE66fFE4193aFE4",
+                "0x46415998764C29aB2a25CbeA6254146D50D22687",
+                "860000000000000000"
+              ],
+              "0",
+              "998765432101234567",
+              "{INTERMEDIARY}",
+              "0x"
+            ],
+            "to": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+            "value": "0"
+          }
+        ],
+        "type": "evm",
+        "version": "1.0"
+      }
+    }
+  },
+  {
+    "key": "repay-cbbtc-steps-only",
+    "inputs": {
+      "chain": "base",
+      "collateral": "cbBTC",
+      "debtAsset": "USDC",
+      "amount": "990000"
+    },
+    "resolution": {
+      "actionId": "morpho-blue-repay",
+      "version": 1,
+      "executionChain": "base",
+      "actionSha256Hash": "3c6acafd3410befcb80dd10c9eca36cafb71a5849eb839d8fb803ca715c42ebf",
+      "execution": {
+        "destinationAsset": "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near",
+        "dry": false,
+        "metadata": {
+          "intent": "morpho_repay",
+          "title": "Repay USDC on Morpho Base"
+        },
+        "steps": [
+          {
+            "functionSignature": "approve(address,uint256)",
+            "metadata": {
+              "description": "Allow Morpho Blue to take the USDC repayment",
+              "name": "Approve USDC"
+            },
+            "parameters": [
+              "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+              "990000"
+            ],
+            "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+            "value": "0"
+          },
+          {
+            "functionSignature": "repay((address,address,address,address,uint256),uint256,uint256,address,bytes)",
+            "metadata": {
+              "description": "Repay USDC debt in the Morpho Blue market",
+              "name": "Repay USDC"
+            },
+            "parameters": [
+              [
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",
+                "0x663BECd10daE6C4A3Dcd89F1d76c1174199639B9",
+                "0x46415998764C29aB2a25CbeA6254146D50D22687",
+                "860000000000000000"
+              ],
+              "990000",
+              "0",
+              "{INTERMEDIARY}",
+              "0x"
+            ],
+            "to": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+            "value": "0"
+          }
+        ],
+        "type": "evm",
+        "version": "1.0"
+      }
+    }
+  },
+  {
+    "key": "withdraw-eth-to-sol",
+    "inputs": {
+      "chain": "base",
+      "collateral": "ETH",
+      "debtAsset": "USDC",
+      "amount": "250000000000000000",
+      "destinationAsset": "nep141:sol.omft.near",
+      "recipient": "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin",
+      "payoutStep": false
+    },
+    "resolution": {
+      "actionId": "morpho-blue-withdraw",
+      "version": 1,
+      "executionChain": "base",
+      "actionSha256Hash": "b2e8b1e47f1f486210771d078608dadd446514b37b0858bb906efea36126a1f2",
+      "execution": {
+        "dry": false,
+        "metadata": {
+          "intent": "morpho_withdraw",
+          "title": "Withdraw ETH from Morpho Base"
+        },
+        "outOperation": true,
+        "quote": {
+          "amount": "250000000000000000",
+          "destinationAsset": "nep141:sol.omft.near",
+          "originAsset": "nep141:base.omft.near",
+          "recipient": "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin",
+          "slippageTolerance": 100,
+          "swapType": "EXACT_INPUT"
+        },
+        "steps": [
+          {
+            "functionSignature": "withdrawCollateral((address,address,address,address,uint256),uint256,address,address)",
+            "metadata": {
+              "description": "Withdraw WETH collateral from the Morpho Blue market",
+              "name": "Withdraw WETH"
+            },
+            "parameters": [
+              [
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                "0x4200000000000000000000000000000000000006",
+                "0xFEa2D58cEfCb9fcb597723c6bAE66fFE4193aFE4",
+                "0x46415998764C29aB2a25CbeA6254146D50D22687",
+                "860000000000000000"
+              ],
+              "250000000000000000",
+              "{INTERMEDIARY}",
+              "{INTERMEDIARY}"
+            ],
+            "to": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+            "value": "0"
+          },
+          {
+            "functionSignature": "withdraw(uint256)",
+            "metadata": {
+              "description": "Unwrap the WETH to ETH for the payout",
+              "name": "Unwrap WETH"
+            },
+            "parameters": [
+              "250000000000000000"
+            ],
+            "to": "0x4200000000000000000000000000000000000006",
+            "value": "0"
+          }
+        ],
+        "type": "evm",
+        "version": "1.0"
+      }
+    }
+  },
+  {
+    "key": "supply-cbbtc-bridge-in",
+    "inputs": {
+      "chain": "base",
+      "collateral": "cbBTC",
+      "debtAsset": "USDC",
+      "originAsset": "nep141:sol.omft.near",
+      "amount": "1000000000",
+      "swapType": "EXACT_INPUT"
+    },
+    "resolution": {
+      "actionId": "morpho-blue-supply",
+      "version": 1,
+      "executionChain": "base",
+      "actionSha256Hash": "6857b3e7001db80e34e742025d91acff881a13f2f3fa338847859f04df12502f",
+      "execution": {
+        "dry": false,
+        "metadata": {
+          "intent": "morpho_supply",
+          "title": "Add cbBTC collateral on Morpho Base"
+        },
+        "outOperation": false,
+        "quote": {
+          "amount": "1000000000",
+          "destinationAsset": "nep141:base-0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf.omft.near",
+          "originAsset": "nep141:sol.omft.near",
+          "slippageTolerance": 100,
+          "swapType": "EXACT_INPUT"
+        },
+        "steps": [
+          {
+            "functionSignature": "approve(address,uint256)",
+            "metadata": {
+              "description": "Allow Morpho Blue to take the cbBTC collateral",
+              "name": "Approve cbBTC"
+            },
+            "parameters": [
+              "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+              "{MIN_AMOUNT_OUT}"
+            ],
+            "to": "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",
+            "value": "0"
+          },
+          {
+            "functionSignature": "supplyCollateral((address,address,address,address,uint256),uint256,address,bytes)",
+            "metadata": {
+              "description": "Supply cbBTC as collateral to the Morpho Blue market",
+              "name": "Supply cbBTC"
+            },
+            "parameters": [
+              [
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",
+                "0x663BECd10daE6C4A3Dcd89F1d76c1174199639B9",
+                "0x46415998764C29aB2a25CbeA6254146D50D22687",
+                "860000000000000000"
+              ],
+              "{MIN_AMOUNT_OUT}",
+              "{INTERMEDIARY}",
+              "0x"
+            ],
+            "to": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+            "value": "0"
+          }
+        ],
+        "type": "evm",
+        "version": "1.0"
+      }
+    }
+  }
+]

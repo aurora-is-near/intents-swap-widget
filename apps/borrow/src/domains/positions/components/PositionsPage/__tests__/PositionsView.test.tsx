@@ -283,6 +283,42 @@ describe('PositionsView', () => {
       ...overrides,
     });
 
+    it('shows one loan card as the selected loan changes', () => {
+      const loans = [
+        fakeLoan({ id: 'morpho-blue:base:weth-usdc:0xaa' }),
+        fakeLoan({ id: 'aave-v3:arb:0xaa' }),
+      ];
+
+      // Keyed as the real panel is: by the loan's id.
+      const keyed = manage({
+        panel: (position) => (
+          <section key={position.id} aria-label="Manage position" />
+        ),
+      });
+
+      const props = {
+        partial: false,
+        positions: loans,
+        refetch: vi.fn(),
+        status: 'success' as const,
+        onSelect: vi.fn(),
+        manage: keyed,
+      };
+
+      const { rerender } = render(
+        <PositionsView {...props} selectedId={loans[0]!.id} />,
+      );
+
+      [loans[1]!, loans[0]!, loans[1]!].forEach(({ id }) => {
+        rerender(<PositionsView {...props} selectedId={id} />);
+      });
+
+      expect(screen.getAllByText(/^active loan$/i)).toHaveLength(1);
+      expect(
+        screen.getAllByRole('region', { name: 'Manage position' }),
+      ).toHaveLength(1);
+    });
+
     it('puts the panel beside the loan instead of the placeholder', () => {
       view({ positions: [fakeLoan()], manage: manage() });
 

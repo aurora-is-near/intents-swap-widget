@@ -3,6 +3,7 @@ import { useWalletExecutions } from '@aurora-is-near/intents-connect/react';
 import { useEffect, useRef } from 'react';
 import type { Execution } from '@aurora-is-near/intents-connect';
 
+import { isIntentOf } from '@/domains/markets/config/intents';
 import {
   isOngoingExecution,
   progressOf,
@@ -20,13 +21,13 @@ const RESTORE_RETRY_MS = 15_000;
  */
 export const useRestoreManage = ({
   address,
-  intent,
+  intents,
   idle,
   onRestore,
 }: {
   address: string | undefined;
-  /** `execution.metadata.intent`, such as `aave_repay`. */
-  intent: string;
+  /** `execution.metadata.intent`s to look for, such as `aave_repay`. */
+  intents: readonly string[];
   /** Nothing is under way here, so a found request can be shown. */
   idle: boolean;
   onRestore: (execution: Execution) => void;
@@ -80,7 +81,7 @@ export const useRestoreManage = ({
 
       const execution = (fresh as Execution[]).find(
         (candidate) =>
-          candidate.metadata?.intent === intent &&
+          isIntentOf(intents, candidate.metadata?.intent) &&
           isOngoingExecution(candidate, progressOf(address, candidate.id)),
       );
 
@@ -95,5 +96,5 @@ export const useRestoreManage = ({
       stale = true;
       clearTimeout(timer);
     };
-  }, [address, listable, intent, idle]);
+  }, [address, listable, intents, idle]);
 };

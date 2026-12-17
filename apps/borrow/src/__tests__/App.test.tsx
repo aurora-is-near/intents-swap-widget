@@ -30,6 +30,9 @@ vi.mock('@/domains/positions/hooks/useOwnerAccounts', async () =>
 vi.mock('@/domains/markets/aaveV3', async () =>
   (await import('@/tests/aaveV3Mock')).createAaveV3Mock(),
 );
+vi.mock('@/domains/markets/morphoBlue', async () =>
+  (await import('@/tests/aaveV3Mock')).createMorphoBlueMock(),
+);
 
 // The Swap page's widget needs wallets and the network: a stand-in here, and
 // the Swap mode panel gets no quotes from the widget's store.

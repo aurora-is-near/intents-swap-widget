@@ -35,6 +35,9 @@ vi.mock('@/domains/positions/hooks/useOwnerAccounts', async () =>
 vi.mock('@/domains/markets/aaveV3', async () =>
   (await import('@/tests/aaveV3Mock')).createAaveV3Mock(),
 );
+vi.mock('@/domains/markets/morphoBlue', async () =>
+  (await import('@/tests/aaveV3Mock')).createMorphoBlueMock(),
+);
 
 // The New loan form reads wallet balances through the SDK's hooks; they are
 // replaced by empty results, so no chain or token list is read.
@@ -82,7 +85,7 @@ describe('New loan tab', () => {
       within(panel()).getByRole('region', { name: 'Markets' }),
     ).toBeInTheDocument();
 
-    const cta = within(panel()).getByRole('button', {
+    const cta = await within(panel()).findByRole('button', {
       name: 'Connect wallet to borrow on Aave',
     });
 

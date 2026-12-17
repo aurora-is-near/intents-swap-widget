@@ -4,7 +4,8 @@ import { RouterProvider } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { createAaveV3Adapter } from '@/domains/markets/aaveV3';
-import { getClient } from '@/domains/markets/aaveV3/config/clients';
+import { getClient } from '@/domains/markets/config/clients';
+import { createMorphoBlueAdapter } from '@/domains/markets/morphoBlue';
 import { MarketAdaptersProvider } from '@/domains/markets/providers/MarketAdaptersProvider';
 import { intentsConnectActionsApi, intentsConnectApi } from '@/config';
 import { THEME_STORAGE_KEY } from '@/constants';
@@ -16,8 +17,16 @@ type AppProps = {
   router: AppRouter;
 };
 
-/** The lending protocols Borrow shows: Aave V3 on the registry's chains. */
+/**
+ * The lending protocols Borrow shows, in the market list's order: Morpho
+ * Blue's whitelisted markets, then Aave V3 on the registry's chains.
+ */
 const marketAdapters = [
+  createMorphoBlueAdapter({
+    api: intentsConnectApi,
+    getClient,
+    actionsApi: intentsConnectActionsApi,
+  }),
   createAaveV3Adapter({
     api: intentsConnectApi,
     getClient,

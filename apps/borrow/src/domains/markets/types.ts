@@ -157,6 +157,12 @@ export type MarketUserPosition = {
     supplied: bigint;
     /** Variable debt, atomic, interest included. */
     variableDebt: bigint;
+    /**
+     * The debt as the protocol holds it, in borrow shares, where it does
+     * (Morpho Blue): a full repay goes by these, since a repay above the
+     * debt reverts there.
+     */
+    borrowShares?: bigint;
   }[];
 };
 

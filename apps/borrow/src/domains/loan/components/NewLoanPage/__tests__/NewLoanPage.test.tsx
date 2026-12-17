@@ -66,6 +66,9 @@ vi.mock('@/domains/positions/hooks/useRefreshPositions', () => ({
 vi.mock('@/domains/markets/aaveV3', async () =>
   (await import('@/tests/aaveV3Mock')).createAaveV3Mock(),
 );
+vi.mock('@/domains/markets/morphoBlue', async () =>
+  (await import('@/tests/aaveV3Mock')).createMorphoBlueMock(),
+);
 
 vi.mock('@aurora-is-near/intents-connect/react', async (importOriginal) => ({
   ...(await importOriginal()),

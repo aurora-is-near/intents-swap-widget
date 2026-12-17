@@ -16,6 +16,7 @@ const REPAY_REASONS = [
   'insufficient',
   'nothingOwed',
   'ownerMismatch',
+  'repayTooSmall',
 ] as const;
 
 /**
@@ -46,6 +47,7 @@ export const repayRecoveryAction = (
     case 'conversionLiquidity':
     case 'insufficient':
     case 'nothingOwed':
+    case 'repayTooSmall':
     case 'ownerMismatch':
       return 'close';
     default:

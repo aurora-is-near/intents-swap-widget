@@ -10,6 +10,7 @@ import type {
 import { nativeEth, usdc, weth } from '@/tests/fakeMarkets';
 
 import { createAaveV3Adapter } from '..';
+import { parseActionPin } from '../../config/actionPins';
 import {
   AAVE_REPAY_INTENT,
   AAVE_SUPPLY_INTENT,
@@ -17,10 +18,9 @@ import {
   aaveRepayTitle,
   aaveSupplyTitle,
   aaveWithdrawTitle,
-  parseActionPin,
 } from '../config/manageActions';
+import type { ActionPin } from '../../config/actionPins';
 import type { LendingMarket } from '../../types';
-import type { ActionPin } from '../config/manageActions';
 import type { AaveReadClient } from '../reserves';
 
 /**

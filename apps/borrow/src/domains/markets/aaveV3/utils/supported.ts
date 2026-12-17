@@ -1,16 +1,10 @@
 import { isAddress, isAddressEqual } from 'viem';
 import type { Address } from 'viem';
-import type {
-  IntentsConnectApi,
-  SupportedToken,
-} from '@aurora-is-near/intents-connect';
+import type { SupportedToken } from '@aurora-is-near/intents-connect';
 
 import type { BorrowReserve, CollateralReserve } from '../../types';
 import type { AaveMarket } from '../config/registry';
 import type { AaveReserves } from '../reserves';
-
-/** The Intents Connect call the intersection needs. */
-export type SupportedTokensApi = Pick<IntentsConnectApi, 'listSupportedTokens'>;
 
 /** What 1Click delivers a reserve as. */
 export type DeliveredAsset = {
@@ -36,23 +30,6 @@ export type SupportedAssets = {
    * reserve.
    */
   assets: Address[];
-};
-
-/**
- * The tokens 1Click can deliver (`out` of the `inOperation` flow). A failed
- * call rejects, and so does a reply without the list: a market is never shown
- * as empty because the list could not be read.
- */
-export const listDeliveredTokens = async (
-  api: SupportedTokensApi,
-): Promise<SupportedToken[]> => {
-  const { out } = await api.listSupportedTokens('inOperation');
-
-  if (!Array.isArray(out)) {
-    throw new Error('Intents Connect: supported tokens reply has no `out`');
-  }
-
-  return out;
 };
 
 const nonEmpty = (value: string | undefined): value is string =>

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AAVE_V3_MARKETS } from '../registry';
+import { AAVE_V3_MARKETS } from '../../aaveV3/config/registry';
 
 const loadClients = async () => {
   vi.resetModules();

@@ -96,20 +96,19 @@ describe('MarketList', () => {
 
     renderList(adapter);
 
-    expect(screen.getAllByText('Loading markets')).toHaveLength(1);
+    expect(screen.getAllByText('Loading markets')).toHaveLength(2);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('labels the providers Borrow does not lend on yet Coming soon', async () => {
+  it('labels Spark, which Borrow does not lend on yet, Coming soon', async () => {
     renderList(fakeAdapter());
 
-    await screen.findByRole('group', { name: 'Morpho' });
+    const spark = await screen.findByRole('group', { name: 'Spark' });
 
-    ['Morpho', 'Spark'].forEach((name) => {
-      const group = screen.getByRole('group', { name });
-
-      expect(within(group).getByText('Coming soon')).toBeVisible();
-    });
+    expect(within(spark).getByText('Coming soon')).toBeVisible();
+    expect(
+      screen.queryByRole('group', { name: 'Morpho' }),
+    ).not.toBeInTheDocument();
   });
 
   it('names a skeleton by its provider once the markets are listed', async () => {

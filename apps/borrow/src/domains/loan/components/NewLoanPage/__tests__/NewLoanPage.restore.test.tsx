@@ -70,6 +70,9 @@ vi.mock('@/domains/positions/hooks/useOwnerAccounts', async () =>
 vi.mock('@/domains/markets/aaveV3', async () =>
   (await import('@/tests/aaveV3Mock')).createAaveV3Mock(),
 );
+vi.mock('@/domains/markets/morphoBlue', async () =>
+  (await import('@/tests/aaveV3Mock')).createMorphoBlueMock(),
+);
 
 vi.mock('@aurora-is-near/intents-connect/react', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -426,6 +429,16 @@ describe('NewLoanPage: restoring a borrow', () => {
     expect(within(dialog).queryByText('Status')).not.toBeInTheDocument();
     expect(rowValue(dialog, 'Execution')).toHaveTextContent('exec-r…0001');
     expect(stepTexts()[2]).toBe('Waiting: Open the loan and deliver the funds');
+  });
+
+  it('resumes an in-flight Morpho borrow like an Aave one', async () => {
+    sdk.executions = walletExecutions([inFlight({}, 'morpho_borrow')]);
+
+    await renderPage();
+
+    await screen.findByRole('dialog', { name: 'Confirm loan' });
+
+    expect(sdk.result?.resume).toHaveBeenCalledExactlyOnceWith(EXECUTION_ID);
   });
 
   it('drops a kept record of another execution and shows generic rows', async () => {

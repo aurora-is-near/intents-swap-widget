@@ -14,10 +14,10 @@ import { useRestoreManage } from '@/domains/manage/hooks/useRestoreManage';
 import { useMarketSnapshots } from '@/domains/markets/hooks/useMarketSnapshots';
 import { useMarketAdapters } from '@/domains/markets/providers/MarketAdaptersProvider';
 import {
-  AAVE_REPAY_INTENT,
-  AAVE_SUPPLY_INTENT,
-  AAVE_WITHDRAW_INTENT,
-} from '@/domains/markets/aaveV3/config/manageActions';
+  REPAY_INTENTS,
+  SUPPLY_INTENTS,
+  WITHDRAW_INTENTS,
+} from '@/domains/markets/config/intents';
 import { repayDialogContent } from '@/domains/repay/components/RepayDialog/repayDialogContent';
 import { RepayPanel } from '@/domains/repay/components/RepayPanel/RepayPanel';
 import { repayOperation } from '@/domains/repay/operation';
@@ -128,19 +128,19 @@ export const usePositionManagement = ({
 
   useRestoreManage({
     address,
-    intent: AAVE_REPAY_INTENT,
+    intents: REPAY_INTENTS,
     idle,
     onRestore: repay.restore,
   });
   useRestoreManage({
     address,
-    intent: AAVE_WITHDRAW_INTENT,
+    intents: WITHDRAW_INTENTS,
     idle,
     onRestore: withdraw.restore,
   });
   useRestoreManage({
     address,
-    intent: AAVE_SUPPLY_INTENT,
+    intents: SUPPLY_INTENTS,
     idle,
     onRestore: add.restore,
   });

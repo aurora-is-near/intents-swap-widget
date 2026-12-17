@@ -20,6 +20,8 @@ export type RepayPlanInput = {
   origin: BorrowOrigin;
   /** Debt-token atomic units asked of 1Click, the fee included. */
   amount: bigint;
+  /** Repay these borrow shares (`RepayParams.shares`), where the protocol takes them. */
+  shares?: bigint;
 };
 
 /**
@@ -35,6 +37,7 @@ export const buildRepayPlan = ({
   borrow,
   origin,
   amount,
+  shares,
 }: RepayPlanInput): ExecutionPlan<RepayParams> => {
   if (!adapter.repayRecipe) {
     throw new Error(
@@ -44,7 +47,11 @@ export const buildRepayPlan = ({
 
   return {
     recipe: adapter.repayRecipe({ market, borrow, flow: 'bridge-in' }),
-    params: { originAsset: toQuoteAssetId(origin), amount: amount.toString() },
+    params: {
+      originAsset: toQuoteAssetId(origin),
+      amount: amount.toString(),
+      ...(shares !== undefined && { shares: shares.toString() }),
+    },
     ...bridgeInDeposit({
       origin,
       amount,

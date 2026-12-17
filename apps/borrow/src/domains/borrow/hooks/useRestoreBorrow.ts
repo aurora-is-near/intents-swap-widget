@@ -5,13 +5,13 @@ import type { Execution } from '@aurora-is-near/intents-connect';
 
 import { formatAddress } from '@/utils/formatAddress';
 import { formatUsd } from '@/domains/loan/utils/loanFormat';
+import { BORROW_INTENTS, isIntentOf } from '@/domains/markets/config/intents';
 
 import { isOngoingExecution, progressOf } from '../stores/executionProgress';
 import {
   clearPendingBorrow,
   readPendingBorrow,
 } from '../stores/pendingBorrowStore';
-import { AAVE_BORROW_INTENT } from '../utils/recipe';
 import type {
   RestoredBorrowSummary,
   SummaryRow,
@@ -62,7 +62,7 @@ export const earlierBorrowSummary = (
 
 /** One of this app's borrows: another app's runs share the wallet's lock. */
 const isBorrowExecution = (execution: Execution) =>
-  execution.metadata?.intent === AAVE_BORROW_INTENT;
+  isIntentOf(BORROW_INTENTS, execution.metadata?.intent);
 
 /**
  * A borrow to pick up for `wallet`: one of this app's, on its way

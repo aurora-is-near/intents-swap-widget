@@ -13,7 +13,7 @@ import { projectedRisk, repayCta } from '../../model/repayForm';
 import { repayOperation } from '../../operation';
 import { classifyRepayError, repayRecoveryAction } from '../classifyRepayError';
 import { precheckRepay, quoteRepay } from '../quote';
-import { repayTarget } from '../sizing';
+import { repayBySharesTarget, repayTarget } from '../sizing';
 import type { RepayInput } from '../quote';
 import type { RepayParams } from '../recipe';
 
@@ -109,6 +109,45 @@ describe('repayTarget', () => {
 
     expect(full).toBe(true);
     expect(target - 1_200_000_000n).toBe(13_699n + 1n);
+  });
+});
+
+describe('repayBySharesTarget', () => {
+  it('clears the debt by all its shares, with the interest buffer on top', () => {
+    const sized = repayBySharesTarget({
+      debt: 1_000_000_000n,
+      borrowShares: 987_654_321_000_000n,
+      pct: 100,
+      variableBorrowApr: 0.05,
+    });
+
+    expect(sized).toMatchObject({
+      full: true,
+      shares: 987_654_321_000_000n,
+      owed: 1_000_000_000n,
+    });
+    expect(sized.target).toBe(
+      repayTarget({ debt: 1_000_000_000n, pct: 100, variableBorrowApr: 0.05 })
+        .target,
+    );
+  });
+
+  it('repays a share of the shares, sized to what they owe, never above the debt', () => {
+    const sized = repayBySharesTarget({
+      debt: 1_000_000_001n,
+      borrowShares: 1_000_000_000_000_000n,
+      pct: 99,
+      variableBorrowApr: 0.05,
+    });
+
+    expect(sized.full).toBe(false);
+    expect(sized.shares).toBe(990_000_000_000_000n);
+    // 99% of the debt, rounded up.
+    expect(sized.owed).toBe(990_000_001n);
+    // The shares' value grows until the run, so the buffer is asked for
+    // on top: what is left over stays at the intermediary.
+    expect(sized.target).toBeGreaterThan(sized.owed);
+    expect(sized.target).toBeLessThan(1_000_000_001n);
   });
 });
 
@@ -337,6 +376,7 @@ describe('classifyRepayError', () => {
       [new ManageError('ownerMismatch', ''), 'ownerMismatch', 'close'],
       [new ManageError('quoteMoved', ''), 'quoteMoved', 'refresh'],
       [new ManageError('nothingOwed', ''), 'nothingOwed', 'close'],
+      [new ManageError('repayTooSmall', ''), 'repayTooSmall', 'close'],
       [new ManageError('feeNotEstimated', ''), 'unknown', 'close'],
       // Another operation's: no state here to name it.
       [new ManageError('debtRemaining', ''), 'unknown', 'close'],
@@ -408,5 +448,60 @@ describe('repay form', () => {
       kind: 'repay',
       full: true,
     });
+  });
+});
+
+describe('quoteRepay by borrow shares', () => {
+  const sharesInput = (pct: number, borrowShares = 1_150_000_000_000_000n) =>
+    input(1_200_000_000n, {
+      pct,
+      adapter: {
+        repayRecipe: vi.fn(() => recipe),
+        readUserPosition: vi.fn(async () => ({
+          blockNumber: 1n,
+          reserves: [
+            {
+              asset: '0x0000000000000000000000000000000000000002' as const,
+              supplied: 0n,
+              variableDebt: 1_200_000_000n,
+              borrowShares,
+            },
+          ],
+        })),
+      },
+    });
+
+  it('refuses a share that repays no whole borrow share', async () => {
+    await expect(
+      quoteRepay(
+        sharesInput(1, 99n),
+        previewing((a) => a),
+      ),
+    ).rejects.toMatchObject({ reason: 'repayTooSmall' });
+  });
+
+  it("passes the debt's shares on a full repay", async () => {
+    const preview = previewing((amount) => amount - 10_000n);
+    const { figures } = await quoteRepay(sharesInput(100), preview);
+
+    expect(preview.mock.calls[1]?.[0].params).toMatchObject({
+      shares: '1150000000000000',
+    });
+    expect(figures).toMatchObject({
+      full: true,
+      applied: { amount: 1_200_000_000n },
+    });
+  });
+
+  it('passes that share of the shares on a partial repay', async () => {
+    const preview = previewing((amount) => amount - 10_000n);
+    const { figures } = await quoteRepay(sharesInput(50), preview);
+
+    expect(preview.mock.calls[0]?.[0].params).toMatchObject({
+      shares: '575000000000000',
+    });
+    expect(figures.full).toBe(false);
+    expect(figures.applied.amount).toBe(600_000_000n);
+    expect(figures.target).toBeGreaterThan(600_000_000n);
   });
 });

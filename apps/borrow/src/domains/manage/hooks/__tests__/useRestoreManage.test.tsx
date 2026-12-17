@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { REPAY_INTENTS } from '@/domains/markets/config/intents';
 import { dryExecution } from '@/tests/executionFixtures';
 
 import { useRestoreManage } from '../useRestoreManage';
@@ -22,7 +23,7 @@ const restoring = (idle = true) => {
   const onRestore = vi.fn();
   const hook = renderHook(
     (props: { idle: boolean; address: string }) =>
-      useRestoreManage({ ...props, intent: 'aave_repay', onRestore }),
+      useRestoreManage({ ...props, intents: REPAY_INTENTS, onRestore }),
     { initialProps: { idle, address: '0xa' } },
   );
 
@@ -53,6 +54,30 @@ describe('useRestoreManage', () => {
     await settle();
 
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands over a Morpho repay too', async () => {
+    const morpho = { ...REPAY, metadata: { intent: 'morpho_repay' } };
+
+    refresh.mockResolvedValue([morpho]);
+
+    const { onRestore } = restoring();
+
+    await settle();
+
+    expect(onRestore).toHaveBeenCalledWith(morpho);
+  });
+
+  it('leaves a request of another kind alone', async () => {
+    refresh.mockResolvedValue([
+      { ...REPAY, metadata: { intent: 'morpho_withdraw' } },
+    ]);
+
+    const { onRestore } = restoring();
+
+    await settle();
+
+    expect(onRestore).not.toHaveBeenCalled();
   });
 
   it('looks again once idle when something was under way', async () => {

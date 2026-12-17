@@ -4,7 +4,7 @@ import type { Chain, PublicClient } from 'viem';
 
 import { RPC_URLS } from '@/config';
 
-/** The chains Borrow reads Aave markets on (their RPCs: `RPC_URLS`). */
+/** The chains Borrow reads markets on (their RPCs: `RPC_URLS`). */
 const CHAINS: Readonly<Record<number, Chain>> = {
   [base.id]: base,
   [arbitrum.id]: arbitrum,
