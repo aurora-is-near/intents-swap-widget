@@ -1,0 +1,28 @@
+{
+  "data": {
+    "tokens": [
+      {
+        "address": "0xd8da6bf26964af9d7eed9e03e53415d37aa96045",
+        "network": "eth-mainnet",
+        "tokenAddress": null,
+        "tokenBalance": "0x00000000000000000000000000000000000000000000000000470de4df820000"
+      },
+      {
+        "address": "0xd8da6bf26964af9d7eed9e03e53415d37aa96045",
+        "network": "eth-mainnet",
+        "tokenAddress": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        "tokenBalance": "0x00000000000000000000000000000000000000000000000000000000004c4b40"
+      }
+    ],
+    "pageKey": null
+  },
+  "error": {
+    "message": "Failed to fetch tokens on certain networks",
+    "partialErrors": [
+      {
+        "network": "base-mainnet",
+        "message": "Internal server error"
+      }
+    ]
+  }
+}
