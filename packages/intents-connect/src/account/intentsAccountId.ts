@@ -101,7 +101,9 @@ export const getIntentsAccountId = ({
  *   as `getIntentsAccountId` lower-cases it).
  * - Solana: base58 of a 32-byte public key.
  * - Stellar: a `G…` account StrKey with a valid checksum.
- * - TRON: a mainnet base58check `T…` address.
+ * - TRON: by form alone — base58 decoding to 25 bytes with the mainnet `0x41`
+ *   prefix (a `T…` address). The base58check checksum is not verified, so a
+ *   mistyped character in the checksum bytes can still pass.
  * - TON: by form alone — raw `<workchain>:<64 hex>`, or user-friendly
  *   (`EQ…`/`UQ…`) as 48 base64/base64url characters. Neither the CRC16 nor
  *   the flag byte is verified, so any 48 such characters pass.
