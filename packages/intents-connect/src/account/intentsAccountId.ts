@@ -1,6 +1,7 @@
 import { base58, hex } from '@scure/base';
 
 import { decodeStellarAccount } from '@/account/stellar';
+import { tonAddressKey } from '@/account/ton';
 import { decodeTronAddress } from '@/account/tron';
 import type { SigningStandard } from '@/types/signing';
 import type { WalletConnector } from '@/types/wallet';
@@ -88,6 +89,44 @@ export const getIntentsAccountId = ({
 
     default:
       return undefined;
+  }
+};
+
+/**
+ * Whether `address` is a wallet address of `family`, by the same rules
+ * `getIntentsAccountId` reads it with:
+ *
+ * - EVM: `0x` and 40 hex digits, any case.
+ * - NEAR: a 2–64 character account id, named or implicit (case-insensitive,
+ *   as `getIntentsAccountId` lower-cases it).
+ * - Solana: base58 of a 32-byte public key.
+ * - Stellar: a `G…` account StrKey with a valid checksum.
+ * - TRON: a mainnet base58check `T…` address.
+ * - TON: by form alone — raw `<workchain>:<64 hex>`, or user-friendly
+ *   (`EQ…`/`UQ…`) as 48 base64/base64url characters. Neither the CRC16 nor
+ *   the flag byte is verified, so any 48 such characters pass.
+ */
+export const isWalletAddress = (
+  family: IntentsAccountFamily,
+  address: string,
+): boolean => {
+  switch (family) {
+    case 'evm':
+    case 'near':
+    case 'sol':
+    case 'stellar':
+    case 'tron':
+      return getIntentsAccountId({ family, address }) !== undefined;
+
+    case 'ton':
+      // A TON address carries no account id, so check its form alone.
+      return tonAddressKey(address) !== undefined;
+
+    default: {
+      const unknownFamily: never = family;
+
+      throw new Error(`Unknown account family: ${String(unknownFamily)}`);
+    }
   }
 };
 

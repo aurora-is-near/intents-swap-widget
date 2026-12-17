@@ -90,7 +90,7 @@ const { balances, errors } = await getWalletBalances({
 // errors:   { bsc: BalanceRpcError } — chains that could not be (fully) read
 ```
 
-Chains fail independently. A token missing from `balances` was not read; `'0'` means it was read and is empty.
+Chains fail independently. A token missing from `balances` was not read; `'0'` means it was read and is empty. When Alchemy answers but reports some networks as failed (`error.partialErrors`), those chains are read over their RPCs instead, or land in `errors` (e.g. `Alchemy could not read base`) when they have none; they never read as `'0'`.
 
 {% hint style="warning" %}
 **Solana SPL tokens need a capable endpoint.** The free public Solana RPCs refuse or heavily rate-limit the token-account query (`getTokenAccountsByOwner`), so without an Alchemy key or your own keyed Solana RPC only native SOL is reliable. A refused SPL read shows up in `errors.sol` while SOL itself is still returned.
@@ -106,6 +106,8 @@ const { blockHeight, balances } =
 ```
 
 The account id is derived from the wallet: an EVM or NEAR address lower-cased, a Solana address as the hex of its public key (`getIntentsAccountId`).
+
+To check an address before using it, `isWalletAddress(family, address)` applies the same rules per family, and accepts both TON forms (raw `0:…` and user-friendly `EQ…`/`UQ…`), which have no intents account id.
 
 ## Verification
 

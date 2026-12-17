@@ -12,10 +12,13 @@ import {
   resolveRpcs,
   toQuoteAssetId,
 } from '@/balances';
+import { readAlchemyBalances } from '@/balances/alchemy';
 import { encodeBalanceOf } from '@/balances/evm';
 import { getIntermediaryBalance } from '@/funding';
 import type { FetchLike } from '@/http';
 import { resetDeadNearRpcUrls } from '@/near/rpc';
+
+import alchemyPartialErrors from './fixtures/alchemyPartialErrors.json';
 
 const EVM = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045';
 const SOL = 'CuieVDEDtLo7FypA9SbLM9saXFdb1dsshEkyErMqkRQq';
@@ -563,6 +566,191 @@ describe('Alchemy', () => {
     });
 
     expect(balances).toEqual({ mon: '10', usdc: '11' });
+  });
+
+  describe('partial failures', () => {
+    // A Token Balances By Wallet answer with eth-mainnet read and base-mainnet
+    // listed in `error.partialErrors`. Not a live recording: it is built from
+    // Alchemy's documented partial-failure example (HTTP 200 with a top-level
+    // `error`), https://www.alchemy.com/docs/reference/portfolio-apis.
+    const USDC_ETH = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
+    const tokens = [
+      token('eth', 'eth'),
+      token('eth', 'usdc-eth', USDC_ETH),
+      token('eth', 'absent-eth', '0x0000000000000000000000000000000000000002'),
+      token('base', 'base-eth'),
+      token('base', 'usdc-base', USDC_BASE),
+    ];
+
+    const baseTokens = ['base-eth', 'usdc-base'];
+    const ethBalances = {
+      eth: '20000000000000000',
+      'usdc-eth': '5000000',
+      'absent-eth': '0',
+    };
+
+    it('reads the failed network as unread, never as zero', async () => {
+      const result = await readAlchemyBalances({
+        apiKey: 'k',
+        address: EVM,
+        tokens,
+        fetch: fetchWith(() => alchemyPartialErrors),
+      });
+
+      expect(result.balances).toEqual(ethBalances);
+      expect(result.unread.map((t) => t.assetId)).toEqual(baseTokens);
+      expect(result.failedChains).toEqual(['base']);
+    });
+
+    it('reads the failed chain over RPC when it has RPCs', async () => {
+      const fetchImpl = fetchWith((url, body) => {
+        if (url.includes('alchemy')) {
+          return alchemyPartialErrors;
+        }
+
+        expect(url).toBe('https://base.test');
+
+        return batch((request) => ({
+          result:
+            request.method === 'eth_getBalance'
+              ? '0x7'
+              : '0x0000000000000000000000000000000000000000000000000000000000000008',
+        }))(url, body);
+      });
+
+      const { balances, errors } = await getWalletBalances({
+        family: 'evm',
+        address: EVM,
+        alchemyApiKey: 'k',
+        tokens,
+        rpcs: { base: ['https://base.test'] },
+        fetch: fetchImpl,
+      });
+
+      expect(errors).toEqual({});
+      expect(balances).toEqual({
+        ...ethBalances,
+        'base-eth': '7',
+        'usdc-base': '8',
+      });
+    });
+
+    it('reports the failed chain in errors when it has no RPCs', async () => {
+      const fetchImpl = fetchWith((url) => {
+        expect(url).toContain('alchemy');
+
+        return alchemyPartialErrors;
+      });
+
+      const { balances, errors } = await getWalletBalances({
+        family: 'evm',
+        address: EVM,
+        alchemyApiKey: 'k',
+        tokens,
+        rpcs: { base: [] },
+        fetch: fetchImpl,
+      });
+
+      expect(balances).toEqual(ethBalances);
+      expect(Object.keys(errors)).toEqual(['base']);
+      expect(errors.base).toBeInstanceOf(BalanceRpcError);
+      expect(errors.base?.message).toBe('Alchemy could not read base');
+    });
+
+    it('drops a network that fails on a later page, even if read before', async () => {
+      let page = 0;
+      const fetchImpl = fetchWith(() => {
+        page += 1;
+
+        // Page one has a base token; page two (the documented-shape fixture)
+        // fails base.
+        return page === 1
+          ? portfolio(
+              [
+                {
+                  network: 'base-mainnet',
+                  tokenAddress: null,
+                  tokenBalance: '0x5',
+                },
+              ],
+              'p1',
+            )
+          : alchemyPartialErrors;
+      });
+
+      const result = await readAlchemyBalances({
+        apiKey: 'k',
+        address: EVM,
+        tokens,
+        fetch: fetchImpl,
+      });
+
+      expect(page).toBe(2);
+      expect(result.balances).toEqual(ethBalances);
+      expect(result.unread.map((t) => t.assetId)).toEqual(baseTokens);
+      expect(result.failedChains).toEqual(['base']);
+    });
+
+    it('keeps a network failed on page one when a later page has no error', async () => {
+      let page = 0;
+      const fetchImpl = fetchWith(() => {
+        page += 1;
+
+        // Alchemy leaves a failed network out of later pages, so page two
+        // arrives without an `error` key.
+        return page === 1
+          ? {
+              ...alchemyPartialErrors,
+              data: { ...alchemyPartialErrors.data, pageKey: 'p1' },
+            }
+          : portfolio([], null);
+      });
+
+      const result = await readAlchemyBalances({
+        apiKey: 'k',
+        address: EVM,
+        tokens,
+        fetch: fetchImpl,
+      });
+
+      expect(page).toBe(2);
+      expect(result.balances).toEqual(ethBalances);
+      expect(result.balances).not.toHaveProperty('base-eth');
+      expect(result.balances).not.toHaveProperty('usdc-base');
+      expect(result.unread.map((t) => t.assetId)).toEqual(baseTokens);
+      expect(result.failedChains).toEqual(['base']);
+    });
+
+    it('reports page-cap leftovers on a chain without RPCs in errors', async () => {
+      let page = 0;
+      const fetchImpl = fetchWith(() => {
+        page += 1;
+
+        return portfolio(
+          [
+            {
+              network: 'base-mainnet',
+              tokenAddress: null,
+              tokenBalance: '0x1',
+            },
+          ],
+          `p${page}`,
+        );
+      });
+
+      const { balances, errors } = await getWalletBalances({
+        family: 'evm',
+        address: EVM,
+        alchemyApiKey: 'k',
+        tokens: [token('base', 'base-eth'), token('base', 'unseen', USDC_BASE)],
+        rpcs: { base: [] },
+        fetch: fetchImpl,
+      });
+
+      expect(balances).toEqual({ 'base-eth': '1' });
+      expect(errors.base).toBeInstanceOf(BalanceRpcError);
+      expect(errors.base?.message).toContain('page cap');
+    });
   });
 });
 

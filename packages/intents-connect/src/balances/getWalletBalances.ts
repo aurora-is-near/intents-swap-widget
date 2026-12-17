@@ -1,6 +1,7 @@
 import type { IntentsAccountFamily } from '@/account';
 import { isAlchemyChain, readAlchemyBalances } from '@/balances/alchemy';
 import { readEvmBalances } from '@/balances/evm';
+import { BalanceRpcError } from '@/balances/jsonRpc';
 import { readNearBalances } from '@/balances/near';
 import { resolveRpcs } from '@/balances/rpcs';
 import { readSolanaBalances } from '@/balances/solana';
@@ -148,8 +149,9 @@ const readChainByRpc = async (
  * The wallet's balance of every listed token it can hold.
  *
  * Chains are read in parallel and fail independently: one unreachable RPC
- * lands in `errors` without hiding the others. If Alchemy fails, its chains
- * fall back to RPCs.
+ * lands in `errors` without hiding the others. If Alchemy fails, wholly or on
+ * some networks, those chains fall back to RPCs, or land in `errors` when
+ * they have none.
  */
 export const getWalletBalances = async ({
   family,
@@ -218,7 +220,7 @@ export const getWalletBalances = async ({
     }
 
     try {
-      const { balances, unread } = await readAlchemyBalances({
+      const { balances, unread, failedChains } = await readAlchemyBalances({
         apiKey: alchemyApiKey,
         address,
         tokens: viaAlchemy.flatMap((chain) => byChain.get(chain)!),
@@ -227,8 +229,8 @@ export const getWalletBalances = async ({
 
       Object.assign(result.balances, balances);
 
-      // A wallet with hundreds of tokens outruns the page cap; finish the
-      // listed tokens Alchemy did not reach over RPC.
+      // Finish over RPC what Alchemy did not read: chains it reported as
+      // failed, and tokens past the page cap of a wallet holding hundreds.
       const unreadByChain = new Map<string, BalanceToken[]>();
 
       unread.forEach((token) => {
@@ -239,11 +241,19 @@ export const getWalletBalances = async ({
       });
 
       await Promise.all(
-        [...unreadByChain].map(([chain, chainTokens]) =>
-          rpcs[chain]?.length
-            ? readByRpc(chain, chainTokens)
-            : Promise.resolve(),
-        ),
+        [...unreadByChain].map(([chain, chainTokens]) => {
+          if (rpcs[chain]?.length) {
+            return readByRpc(chain, chainTokens);
+          }
+
+          result.errors[chain] = new BalanceRpcError(
+            failedChains.includes(chain)
+              ? `Alchemy could not read ${chain}`
+              : `Alchemy did not reach every ${chain} token before its page cap`,
+          );
+
+          return Promise.resolve();
+        }),
       );
     } catch (error) {
       await Promise.all(
