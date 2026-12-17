@@ -24,6 +24,11 @@ export type LendingMarket = {
   provider: string;
   /** As shown in the market list, such as `Aave`. */
   name: string;
+  /**
+   * The market as My positions names a loan's, such as `Aave V3`; `name`
+   * when unset.
+   */
+  marketName?: string;
   /** The SDK's chain slug (`EVM_CHAIN_IDS`), such as `base`. */
   chain: string;
   chainId: number;

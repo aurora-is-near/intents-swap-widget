@@ -40,12 +40,12 @@ const asset = (
 });
 
 const LOAN: LoanPosition = {
-  id: 'base:0xa238dd80c259a72e81d7e4664a9801593f98d1c5:0xaa',
+  id: 'aave-v3:base:0xaa',
   provider: 'aave-v3',
   providerName: 'Aave',
   network: 'base',
   chainLabel: 'Base',
-  marketId: '0xa238dd80c259a72e81d7e4664a9801593f98d1c5',
+  marketId: 'aave-v3:base',
   marketName: 'Aave V3',
   owner: '0xaa',
   manageable: true,

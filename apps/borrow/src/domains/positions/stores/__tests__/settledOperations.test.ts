@@ -6,7 +6,6 @@ import { applySettled } from '../../model/optimistic';
 import {
   clearSettled,
   isSettledOperations,
-  markRepaid,
   markWithdrawn,
   nextExpiry,
   pruneSettled,
@@ -23,41 +22,21 @@ afterEach(() => {
 const settledNow = (): SettledOperations =>
   JSON.parse(sessionStorage.getItem('aurora-borrow-settled') ?? '{}');
 
+const MARK = { amountLabel: '0.25 WETH', recipientLabel: 'your wallet' };
+
 describe('settled operations', () => {
-  it('shows a loan repaid here with no debt until a read agrees', () => {
-    const loan = fakeLoan();
-
-    markRepaid(loan.id);
-
-    const { positions, agreedRepaid } = applySettled([loan], settledNow());
-
-    expect(positions[0]).toMatchObject({
-      status: 'repaid',
-      debt: [],
-      debtUsd: 0,
-    });
-    expect(agreedRepaid).toEqual([]);
-
-    const read = fakeRepaidLoan({ id: loan.id });
-
-    expect(applySettled([read], settledNow()).agreedRepaid).toEqual([loan.id]);
-  });
-
   it('hides a loan withdrawn here, and keeps its mark until dismissed', () => {
     const loan = fakeRepaidLoan();
 
-    markWithdrawn(loan.id, {
-      amountLabel: '0.25 WETH',
-      recipientLabel: 'your wallet',
-    });
+    markWithdrawn(loan.id, MARK);
 
     expect(applySettled([loan], settledNow()).positions).toEqual([]);
 
-    pruneSettled({ repaid: [], withdrawn: [] });
+    pruneSettled({ withdrawn: [] });
 
     expect(settledNow().withdrawn[loan.id]).toBeDefined();
 
-    pruneSettled({ repaid: [], withdrawn: [loan.id] });
+    pruneSettled({ withdrawn: [loan.id] });
 
     expect(settledNow().withdrawn[loan.id]).toBeUndefined();
   });
@@ -65,10 +44,7 @@ describe('settled operations', () => {
   it('shows a new loan opened where collateral was withdrawn, and drops the mark', () => {
     const loan = fakeLoan();
 
-    markWithdrawn(loan.id, {
-      amountLabel: '0.25 WETH',
-      recipientLabel: 'your wallet',
-    });
+    markWithdrawn(loan.id, MARK);
 
     const { positions, supersededWithdrawn } = applySettled(
       [loan],
@@ -79,55 +55,14 @@ describe('settled operations', () => {
     expect(supersededWithdrawn).toEqual([loan.id]);
   });
 
-  it('keeps a loan repaid and withdrawn here hidden while the read is stale', () => {
-    const loan = fakeLoan();
-
-    markRepaid(loan.id);
-    markWithdrawn(loan.id, {
-      amountLabel: '0.25 WETH',
-      recipientLabel: 'your wallet',
-    });
-
-    // Still the old debt.
-    expect(applySettled([loan], settledNow())).toEqual({
-      positions: [],
-      agreedRepaid: [],
-      supersededWithdrawn: [],
-    });
-
-    // Caught up with the repay: the repaid mark goes.
-    const { positions, agreedRepaid } = applySettled(
-      [fakeRepaidLoan({ id: loan.id })],
-      settledNow(),
-    );
-
-    expect(positions).toEqual([]);
-    expect(agreedRepaid).toEqual([loan.id]);
-
-    pruneSettled({ repaid: agreedRepaid, withdrawn: [] });
-
-    // So debt after that is a new loan.
-    expect(applySettled([loan], settledNow()).positions).toEqual([loan]);
-  });
-
   it('ignores an old mark before it is pruned', () => {
-    const repaidHere = fakeLoan();
-    const withdrawnHere = fakeRepaidLoan();
+    const loan = fakeRepaidLoan();
 
-    markRepaid(repaidHere.id, 0);
-    markWithdrawn(
-      withdrawnHere.id,
-      { amountLabel: '0.25 WETH', recipientLabel: 'your wallet' },
-      0,
-    );
+    markWithdrawn(loan.id, MARK, 0);
 
     expect(
-      applySettled(
-        [repaidHere, withdrawnHere],
-        settledNow(),
-        SETTLED_MAX_AGE_MS + 1,
-      ).positions,
-    ).toEqual([repaidHere, withdrawnHere]);
+      applySettled([loan], settledNow(), SETTLED_MAX_AGE_MS + 1).positions,
+    ).toEqual([loan]);
   });
 
   it('accepts only marks it could have written', () => {
@@ -135,35 +70,29 @@ describe('settled operations', () => {
       a: { at: 1, amountLabel: '1 WETH', recipientLabel: 'your wallet' },
     };
 
+    expect(isSettledOperations({ withdrawn })).toBe(true);
+    // What an earlier version wrote, with repaid marks beside.
     expect(isSettledOperations({ repaid: { a: { at: 1 } }, withdrawn })).toBe(
       true,
     );
-    expect(isSettledOperations({ repaid: null, withdrawn: null })).toBe(false);
-    expect(isSettledOperations({ repaid: { a: {} }, withdrawn: {} })).toBe(
-      false,
-    );
-    expect(
-      isSettledOperations({ repaid: {}, withdrawn: { a: { at: 1 } } }),
-    ).toBe(false);
+    expect(isSettledOperations({ withdrawn: null })).toBe(false);
+    expect(isSettledOperations({ withdrawn: { a: { at: 1 } } })).toBe(false);
     expect(isSettledOperations(undefined)).toBe(false);
   });
 
   it('says when the oldest mark expires', () => {
-    const mark = { amountLabel: '1 WETH', recipientLabel: 'your wallet' };
-
-    expect(nextExpiry({ repaid: {}, withdrawn: {} })).toBeUndefined();
+    expect(nextExpiry({ withdrawn: {} })).toBeUndefined();
     expect(
       nextExpiry({
-        repaid: { a: { at: 50 } },
-        withdrawn: { b: { ...mark, at: 20 } },
+        withdrawn: { a: { ...MARK, at: 50 }, b: { ...MARK, at: 20 } },
       }),
     ).toBe(20 + SETTLED_MAX_AGE_MS);
   });
 
   it('drops marks once they are old', () => {
-    markRepaid('old', 0);
-    pruneSettled({ repaid: [], withdrawn: [] }, SETTLED_MAX_AGE_MS + 1);
+    markWithdrawn('old', MARK, 0);
+    pruneSettled({ withdrawn: [] }, SETTLED_MAX_AGE_MS + 1);
 
-    expect(settledNow().repaid.old).toBeUndefined();
+    expect(settledNow().withdrawn.old).toBeUndefined();
   });
 });

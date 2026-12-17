@@ -1,8 +1,6 @@
 {
   "include": [
     "src",
-    "server",
-    "api",
     "vite-plugins",
     "prerender",
     "vite.config.ts",

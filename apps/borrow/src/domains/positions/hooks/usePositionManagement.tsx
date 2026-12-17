@@ -40,7 +40,6 @@ import {
 import { resolveManageTarget } from '../model/manageTarget';
 import { shownSymbol } from '../model/reserves';
 import {
-  markRepaid,
   markWithdrawn,
   pruneSettled,
   useSettledOperations,
@@ -99,8 +98,7 @@ const dialogProps = <I, F, K extends string>(flow: ManageFlow<I, F, K>) => ({
 /**
  * Repay, withdraw and Add collateral for My positions: their flows
  * (`useManageFlow`), their restore after a reload, the positions refresh
- * once one is done, and the marks that show a repay or withdraw before
- * vaults.fyi catches up.
+ * once one is done, and the mark behind the Withdrawn card.
  */
 export const usePositionManagement = ({
   onSelect,
@@ -146,18 +144,6 @@ export const usePositionManagement = ({
     idle,
     onRestore: add.restore,
   });
-
-  // Done here: marked, so the loan shows repaid (or gone) at once.
-  const repaidId =
-    repay.state.kind === 'done' && repay.figures?.full
-      ? repay.input?.position.id
-      : undefined;
-
-  useEffect(() => {
-    if (repaidId) {
-      markRepaid(repaidId);
-    }
-  }, [repaidId]);
 
   const withdrawnInput =
     withdraw.state.kind === 'done' ? withdraw.input : undefined;
@@ -328,7 +314,7 @@ export const usePositionManagement = ({
         amountLabel={mark.amountLabel}
         recipientLabel={mark.recipientLabel}
         onNewLoan={() => {
-          pruneSettled({ repaid: [], withdrawn: [positionId] });
+          pruneSettled({ withdrawn: [positionId] });
           void navigate({ to: '/', resetScroll: false });
         }}
       />

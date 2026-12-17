@@ -16,8 +16,8 @@ import type { AaveReadClient } from '../reserves';
  * `getUserReserveData`, `allowFailure: false`; a missing value throws, naming
  * the reserve.
  *
- * vaults.fyi indexes positions with a lag, so a repay or withdraw sizes from
- * this read, never from the positions list.
+ * My positions lists loans from this read (`usePositions`); a repay or
+ * withdraw reads it again when it starts, never sizing from the list.
  */
 export const readAaveUserPosition = async (
   client: AaveReadClient,

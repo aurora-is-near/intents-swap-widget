@@ -1,10 +1,18 @@
 import { parseUnits } from 'viem';
 import { describe, expect, it } from 'vitest';
+import type { Address } from 'viem';
+
+import * as fake from '@/tests/fakeMarkets';
+import type { MarketUserPosition } from '@/domains/markets/types';
 
 import { liquidationPriceOf } from '../liquidationPrice';
-import { needsMarketRisk, withMarketRisk } from '../marketRisk';
 import { largestReserve } from '../reserves';
 import { AT_RISK_HEALTH, loanStatus } from '../status';
+import {
+  DUST_COLLATERAL_USD,
+  positionAssetsOf,
+  toLoanPosition,
+} from '../toLoanPosition';
 import { positionsTotals } from '../totals';
 import type { LoanPosition, PositionAsset } from '../../types';
 
@@ -117,41 +125,78 @@ describe('liquidationPriceOf', () => {
   });
 });
 
-describe('withMarketRisk', () => {
-  it('weights thresholds by collateral and rates by debt', () => {
-    const result = withMarketRisk(
-      loan({
-        collateral: [asset('WETH', 1, 3000), asset('WBTC', 0.01, 1000)],
-        debt: [asset('USDC', 750, 750), asset('USDT', 250, 250)],
-      }),
-      {
-        assets: {
-          weth: { liquidationThreshold: 0.8, borrowApr: null },
-          wbtc: { liquidationThreshold: 0.7, borrowApr: null },
-          usdc: { liquidationThreshold: null, borrowApr: 0.04 },
-          usdt: { liquidationThreshold: null, borrowApr: 0.08 },
-        },
-      },
-    );
+const CBBTC = '0x0000000000000000000000000000000000000004' as Address;
 
-    expect(result.liquidationLtv).toBeCloseTo(0.775);
-    expect(result.borrowApr).toBeCloseTo(0.05);
-    expect(result.interestPerYearUsd).toBeCloseTo(50);
-    expect(result.liquidationPrice).toBeNull();
-  });
-
-  it('leaves a figure null when a reserve lacks it', () => {
-    expect(withMarketRisk(loan(), { assets: {} })).toMatchObject({
-      liquidationLtv: null,
-      borrowApr: null,
-    });
-  });
+/** WETH ($3,000, liquidation 81%) and cbBTC ($60,000, 86%) against USDC. */
+const snapshot = fake.pairSnapshot(fake.FAKE_BASE, {
+  collateral: [
+    fake.weth(),
+    fake.weth({
+      asset: CBBTC,
+      symbol: 'cbBTC',
+      decimals: 8,
+      liquidationLtvBps: 8600,
+      priceBase: 60_000n * fake.USD,
+    }),
+  ],
+  borrowable: [fake.usdc()],
 });
 
-describe('needsMarketRisk', () => {
-  it('is true for a loan with debt and collateral, not a repaid one', () => {
-    expect(needsMarketRisk(loan())).toBe(true);
-    expect(needsMarketRisk(loan({ debt: [] }))).toBe(false);
+const read = (
+  balances: Record<string, { supplied?: bigint; variableDebt?: bigint }>,
+): MarketUserPosition => ({
+  blockNumber: 1n,
+  reserves: positionAssetsOf(snapshot).map((reserve) => ({
+    asset: reserve,
+    supplied: balances[reserve]?.supplied ?? 0n,
+    variableDebt: balances[reserve]?.variableDebt ?? 0n,
+  })),
+});
+
+describe('toLoanPosition', () => {
+  it('prices each reserve and weights thresholds by collateral value', () => {
+    const opened = toLoanPosition(
+      snapshot,
+      '0xOWNER',
+      read({
+        [fake.weth().asset]: { supplied: 10n ** 18n },
+        [CBBTC]: { supplied: 5_000_000n },
+        [fake.usdc().asset]: { variableDebt: 3_300_000_000n },
+      }),
+    );
+
+    // $3,000 at 81% and $3,000 at 86%.
+    expect(opened).toMatchObject({
+      id: `${fake.FAKE_BASE.id}:0xowner`,
+      owner: '0xowner',
+      marketName: 'Aave',
+      collateralUsd: 6000,
+      debtUsd: 3300,
+      ltv: 0.55,
+      borrowApr: 0.0485,
+      status: 'active',
+      // Two collateral reserves: no single price liquidates it.
+      liquidationPrice: null,
+    });
+    expect(opened?.liquidationLtv).toBeCloseTo(0.835);
+    expect(opened?.health).toBeCloseTo((6000 * 0.835) / 3300);
+    expect(opened?.collateral.map(({ symbol }) => symbol)).toEqual([
+      'WETH',
+      'cbBTC',
+    ]);
+  });
+
+  it('is null with nothing held, or only dust and no debt', () => {
+    expect(toLoanPosition(snapshot, '0xowner', read({}))).toBeNull();
+    // 1 wei of WETH: far below a cent.
+    expect(
+      toLoanPosition(
+        snapshot,
+        '0xowner',
+        read({ [fake.weth().asset]: { supplied: 1n } }),
+      ),
+    ).toBeNull();
+    expect(DUST_COLLATERAL_USD).toBeGreaterThan(0);
   });
 });
 

@@ -144,6 +144,7 @@ const toLendingMarket = (market: AaveMarket): LendingMarket => ({
   id: `${AAVE_V3_ADAPTER_ID}:${market.chain}`,
   provider: AAVE_V3_ADAPTER_ID,
   name: 'Aave',
+  marketName: 'Aave V3',
   chain: market.chain,
   chainId: market.chainId,
   chainLabel: market.chainLabel,

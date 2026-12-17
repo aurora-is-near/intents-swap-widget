@@ -23,12 +23,9 @@ vi.mock('@/domains/wallet/providers/WalletSessionProvider', async () =>
   (await import('@/tests/walletMock')).createWalletProviderMock(),
 );
 
-// My positions reads through a fake reader (no loans by default) and a fake
-// intermediary, so these tests never call vaults.fyi or the Intents Connect API.
-vi.mock('@/domains/positions/vaultsFyi/createVaultsFyiReader', async () =>
-  (await import('@/tests/fakePositions')).createVaultsFyiReaderMock(),
-);
-
+// My positions reads a fake intermediary through the fake adapter (no
+// position reads, so no loans), so these tests never call an RPC or the
+// Intents Connect API.
 vi.mock('@/domains/positions/hooks/useOwnerAccounts', async () =>
   (await import('@/tests/fakePositions')).createOwnerAccountsMock(),
 );
@@ -155,7 +152,7 @@ describe('My positions tab', () => {
     });
 
     expect(card).toHaveTextContent(
-      'Connect to see your loans across Morpho, Aave and Spark.',
+      'Connect to see the loans you made on Borrow.',
     );
 
     await user.click(

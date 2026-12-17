@@ -8,10 +8,6 @@
     }
   ],
   "rewrites": [
-    {
-      "source": "/api/vaults-fyi/:path*",
-      "destination": "/api/vaults-fyi?path=:path*"
-    },
     { "source": "/positions", "destination": "/positions.html" },
     { "source": "/swap", "destination": "/swap.html" },
     { "source": "/docs", "destination": "/docs/index.html" },

@@ -33,7 +33,7 @@ vi.mock('@/domains/wallet/hooks/useConnectWallet', () => ({
 
 const atRisk = fakeLoan({
   ...ARB_MARKET,
-  marketName: 'Aave V3 Arbitrum',
+  marketName: 'Aave V3',
   health: 1.08,
   ltv: 0.75,
   status: 'at-risk',
@@ -135,13 +135,13 @@ describe('PositionsView', () => {
     view({ positions: [fakeLoan()] });
 
     const card = screen.getByRole('region', {
-      name: 'WETH → USDC, Aave V3 Base on Base',
+      name: 'WETH → USDC, Aave V3 on Base',
     });
 
     const figure = (label: string) =>
       within(card).getByText(label).nextElementSibling;
 
-    expect(within(card).getByText('Aave V3 Base · 4.85% APR')).toBeVisible();
+    expect(within(card).getByText('Aave V3 · 4.85% APR')).toBeVisible();
     expect(figure('Collateral')).toHaveTextContent('1 WETH≈ $3,000.00 · Base');
     expect(figure('Debt')).toHaveTextContent('1,200 USDC');
     expect(figure('Health')).toHaveTextContent('2.08');

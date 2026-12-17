@@ -1,67 +1,32 @@
 import { useQueries } from '@tanstack/react-query';
-import type { UseQueryResult } from '@tanstack/react-query';
+import type { Address } from 'viem';
 
-import { needsMarketRisk, withMarketRisk } from '../model/marketRisk';
-import { usePositionsReader } from '../providers/PositionsReaderProvider';
+import { useMarketSnapshots } from '@/domains/markets/hooks/useMarketSnapshots';
+import { useMarketAdapters } from '@/domains/markets/providers/MarketAdaptersProvider';
+import type { MarketUserPosition } from '@/domains/markets/types';
+
+import { positionAssetsOf, toLoanPosition } from '../model/toLoanPosition';
 import { useOwnerAccounts } from './useOwnerAccounts';
-import type {
-  LoanPosition,
-  PositionMarketRef,
-  PositionMarketRisk,
-} from '../types';
+import type { LoanPosition } from '../types';
 
 /** Every positions read sits under this key, so one call refreshes them all. */
 export const POSITIONS_QUERY_KEY = ['positions'] as const;
 
-const ownerPositionsQueryKey = (owner: string) =>
-  [...POSITIONS_QUERY_KEY, 'owner', owner] as const;
-
-const marketPositionQueryKey = (owner: string, market: PositionMarketRef) =>
-  [
-    ...POSITIONS_QUERY_KEY,
-    'market',
-    owner,
-    market.network,
-    market.marketId,
-  ] as const;
-
-/** One market of one network, as a map key. */
-const marketKey = ({ network, marketId }: PositionMarketRef) =>
-  `${network}:${marketId}`;
-
-const marketRiskQueryKey = (market: PositionMarketRef) =>
-  ['position-market-risk', market.network, market.marketId] as const;
+const positionQueryKey = (owner: string, marketId: string) =>
+  [...POSITIONS_QUERY_KEY, owner, marketId] as const;
 
 /**
  * A read stays fresh for 30 s and is read again every minute while the page
- * is open, and on focus: loans move with prices, and each read spends
- * vaults.fyi credits.
+ * is open, and on focus: loans move with prices.
  */
 const POSITIONS_STALE_TIME_MS = 30_000;
 const POSITIONS_REFETCH_INTERVAL_MS = 60_000;
 
-/** Thresholds and rates move slowly; an hour-old read is good enough. */
-const MARKET_RISK_STALE_TIME_MS = 60 * 60_000;
-
 /**
- * A failed read is retried once, unless the source refused it (a 4xx, such as
- * a bad path or no credits left): asking again only spends credits.
+ * A failed read is retried once: the viem client already retries each RPC
+ * call.
  */
-const retryRead = (failures: number, error: unknown) => {
-  const status = (error as { status?: unknown } | null)?.status;
-
-  return (
-    failures < 1 &&
-    !(typeof status === 'number' && status >= 400 && status < 500)
-  );
-};
-
-/** What every loan read (an owner's, or one market's) is read with. */
-const POSITIONS_READ_OPTIONS = {
-  retry: retryRead,
-  staleTime: POSITIONS_STALE_TIME_MS,
-  refetchInterval: POSITIONS_REFETCH_INTERVAL_MS,
-};
+const POSITIONS_RETRY = 1;
 
 export type Positions = {
   /**
@@ -72,133 +37,93 @@ export type Positions = {
    *   failed (or the last refetch did) and the list may be incomplete.
    */
   status: 'idle' | 'pending' | 'error' | 'success';
-  /** Loans with debt first, as read, then repaid ones. */
+  /** In adapter, then market order. */
   positions: LoanPosition[];
   partial: boolean;
-  /**
-   * Reads the failed loan reads again (all of them when none failed), and any
-   * failed market-figure read.
-   */
+  /** Reads the failed reads again (all of them when none failed). */
   refetch: () => void;
 };
 
-const refetchAll = (queries: readonly UseQueryResult[]) => {
-  const failed = queries.filter(({ isError }) => isError);
+type Refetchable = { isError: boolean; refetch: () => unknown };
 
-  (failed.length > 0 ? failed : queries).forEach((query) => {
-    void query.refetch();
+const refetchAll = (reads: readonly Refetchable[]) => {
+  const failed = reads.filter(({ isError }) => isError);
+
+  (failed.length > 0 ? failed : reads).forEach((read) => {
+    void read.refetch();
   });
 };
 
 /**
- * The user's loans, from every owner account (`useOwnerAccounts`):
- *
- * - each owner's loans with debt, one query each;
- * - the intermediary's loan in each of Borrow's markets, which the
- *   wallet-wide read leaves out once it is repaid (no debt, collateral
- *   left);
- * - the risk figures of each market a loan needs them from.
- *
- * Reads are merged by loan id. A failed read leaves the others' loans in
- * place (`partial`); missing risk figures stay `null`. Borrow manages a loan
- * only when it is in one of its markets and held by the intermediary.
+ * The loans Borrow opened: the intermediary's position in each market of
+ * each adapter, read on-chain (`readUserPosition`, one query per market)
+ * and priced from the market's snapshot (`toLoanPosition`). A market whose
+ * snapshot or read failed leaves the others' loans in place (`partial`).
+ * An adapter without `readUserPosition` has no loans here.
  */
 export const usePositions = (): Positions => {
-  const reader = usePositionsReader();
+  const adapters = useMarketAdapters();
   const owners = useOwnerAccounts();
-  const repaidMarkets = reader.repaidMarkets();
-
-  const ownerQueries = useQueries({
-    queries: owners.owners.map((owner) => ({
-      queryKey: ownerPositionsQueryKey(owner),
-      queryFn: () => reader.readOwnerPositions(owner),
-      ...POSITIONS_READ_OPTIONS,
-    })),
-  });
-
-  // Only the intermediary's: it supplies collateral only for Borrow's loans,
-  // so collateral there without debt is a repaid loan. A wallet's own
-  // supply-only position is a deposit, not a loan.
+  const markets = useMarketSnapshots();
   const { intermediary } = owners;
-  const marketReads = intermediary
-    ? repaidMarkets.map((market) => ({ owner: intermediary, market }))
+
+  const reads = intermediary
+    ? markets.snapshots.flatMap((result) => {
+        const adapter = adapters.find(
+          ({ id }) => id === result.market.provider,
+        );
+
+        return adapter?.readUserPosition ? [{ result, adapter }] : [];
+      })
     : [];
 
-  const marketQueries = useQueries({
-    queries: marketReads.map(({ owner, market }) => ({
-      queryKey: marketPositionQueryKey(owner, market),
-      queryFn: () => reader.readMarketPosition(owner, market),
-      ...POSITIONS_READ_OPTIONS,
+  const loaded = reads.flatMap(({ result, adapter }) =>
+    result.status === 'success' && adapter.readUserPosition
+      ? [{ snapshot: result.data, read: adapter.readUserPosition }]
+      : [],
+  );
+
+  const queries = useQueries({
+    queries: loaded.map(({ snapshot, read }) => ({
+      queryKey: positionQueryKey(intermediary ?? '', snapshot.market.id),
+      queryFn: (): Promise<MarketUserPosition> =>
+        read(
+          snapshot.market,
+          (intermediary ?? '') as Address,
+          positionAssetsOf(snapshot),
+        ),
+      retry: POSITIONS_RETRY,
+      staleTime: POSITIONS_STALE_TIME_MS,
+      refetchInterval: POSITIONS_REFETCH_INTERVAL_MS,
     })),
   });
 
-  const byId = new Map<string, LoanPosition>();
+  const positions = loaded.flatMap(({ snapshot }, index) => {
+    const data = queries[index]?.data;
+    const loan =
+      data && intermediary
+        ? toLoanPosition(snapshot, intermediary, data)
+        : null;
 
-  ownerQueries.forEach(({ data }) =>
-    data?.forEach((loan) => byId.set(loan.id, loan)),
-  );
-  marketQueries.forEach(({ data }) => {
-    if (data && !byId.has(data.id)) {
-      byId.set(data.id, data);
-    }
+    return loan ? [loan] : [];
   });
 
-  const read = [...byId.values()];
+  const snapshotFailures = reads.flatMap(({ result }) =>
+    result.status === 'error' ? [result] : [],
+  );
 
-  const riskMarkets = [
-    ...new Map(
-      read
-        .filter(needsMarketRisk)
-        .map(({ network, marketId }) => [
-          marketKey({ network, marketId }),
-          { network, marketId },
-        ]),
-    ).values(),
+  const failing: Refetchable[] = [
+    ...snapshotFailures.map(({ refetch }) => ({ isError: true, refetch })),
+    ...queries,
   ];
 
-  const riskQueries = useQueries({
-    queries: riskMarkets.map((market) => ({
-      queryKey: marketRiskQueryKey(market),
-      queryFn: () => reader.readMarketRisk(market),
-      retry: retryRead,
-      staleTime: MARKET_RISK_STALE_TIME_MS,
-    })),
-  });
-
-  const risks = new Map<string, PositionMarketRisk>();
-
-  riskMarkets.forEach((market, index) => {
-    const data = riskQueries[index]?.data;
-
-    if (data) {
-      risks.set(marketKey(market), data);
-    }
-  });
-
-  const positions = read.map((loan) => {
-    const risk = risks.get(marketKey(loan));
-    const owned = {
-      ...loan,
-      manageable: loan.manageable && loan.owner === intermediary,
-    };
-
-    return risk ? withMarketRisk(owned, risk) : owned;
-  });
-
-  const reads: UseQueryResult[] = [...ownerQueries, ...marketQueries];
   const refetch = () => {
     if (owners.status === 'error') {
       owners.refetch();
     }
 
-    refetchAll(reads);
-    // Market figures are not part of `partial`, but a failed one is read
-    // again with the rest.
-    riskQueries
-      .filter(({ isError }) => isError)
-      .forEach((query) => {
-        void query.refetch();
-      });
+    markets.listErrors.forEach((list) => list.refetch());
+    refetchAll(failing);
   };
 
   const base = { positions, refetch };
@@ -211,16 +136,26 @@ export const usePositions = (): Positions => {
     return { ...base, status: 'error', partial: false };
   }
 
-  const anyFailed = reads.some(({ isError }) => isError);
-  const allFailed = reads.length > 0 && reads.every(({ isError }) => isError);
+  const pending =
+    owners.status === 'pending' ||
+    markets.listing ||
+    reads.some(({ result }) => result.status === 'pending') ||
+    queries.some(({ isPending }) => isPending);
 
-  if (owners.status === 'pending' || reads.some(({ isPending }) => isPending)) {
+  if (pending) {
     return { ...base, status: 'pending', partial: false };
   }
 
-  if (allFailed && positions.length === 0) {
+  const failed =
+    markets.listErrors.length +
+    snapshotFailures.length +
+    queries.filter(({ isError }) => isError).length;
+
+  const total = markets.listErrors.length + reads.length;
+
+  if (failed > 0 && failed >= total && positions.length === 0) {
     return { ...base, status: 'error', partial: false };
   }
 
-  return { ...base, status: 'success', partial: anyFailed };
+  return { ...base, status: 'success', partial: failed > 0 };
 };

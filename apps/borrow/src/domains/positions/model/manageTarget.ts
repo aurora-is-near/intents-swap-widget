@@ -8,7 +8,6 @@ import type {
   MarketSnapshot,
 } from '@/domains/markets/types';
 
-import { chainOfNetwork } from '../vaultsFyi/networks';
 import type { LoanPosition } from '../types';
 
 /**
@@ -34,11 +33,11 @@ const sameAddress = (a: string, b: string) =>
   a.toLowerCase() === b.toLowerCase();
 
 /**
- * Matches a loan to a market snapshot and its reserves: the market by chain
- * and protocol name, each reserve by token address in any case. Only loans
- * Borrow can manage (`manageable`: Aave V3 on one of its markets, held by the
- * intermediary) are matched. `undefined` when it can't be managed here:
- * - no read market of an adapter serves its network;
+ * Matches a loan to a market snapshot and its reserves: the market by its id
+ * (`LendingMarket.id`, the loan's `marketId`), each reserve by token address
+ * in any case. Only loans Borrow can manage (`manageable`) are matched.
+ * `undefined` when it can't be managed here:
+ * - its market's snapshot is not read, or no adapter serves it;
  * - it has more than one collateral or debt reserve (loans Borrow opens have
  *   one of each);
  * - a reserve is not one of the market's (not delivered by 1Click, or
@@ -52,12 +51,8 @@ export const resolveManageTarget = (
   snapshots: readonly MarketSnapshot[],
   adapters: readonly LendingMarketAdapter[],
 ): ManageTarget | undefined => {
-  const chain = chainOfNetwork(position.network);
-  // By chain and protocol name (`Aave`): another protocol on the same chain
-  // is another market.
   const snapshot = snapshots.find(
-    ({ market }) =>
-      market.chain === chain && market.name === position.providerName,
+    ({ market }) => market.id === position.marketId,
   );
 
   const adapter =

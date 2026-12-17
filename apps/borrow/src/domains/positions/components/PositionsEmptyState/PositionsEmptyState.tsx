@@ -33,7 +33,7 @@ export function PositionsEmptyState() {
       }
     : {
         title: 'Connect your wallet',
-        text: 'Connect to see your loans across Morpho, Aave and Spark.',
+        text: 'Connect to see the loans you made on Borrow.',
         action: 'Connect wallet',
         onAction: connectWallet,
       };

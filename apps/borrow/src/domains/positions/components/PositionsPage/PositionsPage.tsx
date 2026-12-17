@@ -13,8 +13,8 @@ import { PositionsView } from './PositionsView';
 
 /**
  * The My positions tab: the user's loans (`usePositions`), as this tab
- * knows them (a loan repaid or withdrawn here shows so before vaults.fyi
- * catches up, `applySettled`), with Repay and Withdraw
+ * knows them (a loan whose collateral was withdrawn here is gone at once,
+ * `applySettled`), with Repay and Withdraw
  * (`usePositionManagement`). The route's `position` search param picks the
  * loan shown; picking another replaces the history entry, so Back leaves
  * the tab rather than stepping through picks.
@@ -25,7 +25,6 @@ export function PositionsPage() {
   const navigate = useNavigate();
   const settled = useSettledOperations();
   const shown = applySettled(positions, settled);
-  const agreed = shown.agreedRepaid.join(',');
   const superseded = shown.supersededWithdrawn.join(',');
 
   const select = (id: string) => {
@@ -39,14 +38,13 @@ export function PositionsPage() {
 
   const manage = usePositionManagement({ onSelect: select });
 
-  // A read agrees with a repaid mark, shows a new loan where collateral was
-  // withdrawn, or a mark is old: it goes.
+  // A read shows a new loan where collateral was withdrawn, or a mark is
+  // old: it goes.
   useEffect(() => {
     pruneSettled({
-      repaid: agreed ? agreed.split(',') : [],
       withdrawn: superseded ? superseded.split(',') : [],
     });
-  }, [agreed, superseded]);
+  }, [superseded]);
 
   // Reads that bring nothing new render nothing, so an old mark is dropped by
   // the clock.
@@ -58,7 +56,7 @@ export function PositionsPage() {
     }
 
     const timer = setTimeout(
-      () => pruneSettled({ repaid: [], withdrawn: [] }),
+      () => pruneSettled({ withdrawn: [] }),
       Math.max(0, expiry - Date.now()),
     );
 

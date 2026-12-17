@@ -5,8 +5,9 @@ import type { QueryClient } from '@tanstack/react-query';
 import { POSITIONS_QUERY_KEY } from './usePositions';
 
 /**
- * vaults.fyi indexes the chain with a lag, so a loan just opened may only
- * show on a later read: positions are read again now and after these delays.
+ * Positions are read one block behind the head, and an RPC node may lag a
+ * block or two, so a loan just changed may only show on a later read: they
+ * are read again now and after these delays.
  */
 const FOLLOW_UP_REFRESH_MS = [10_000, 30_000] as const;
 
@@ -32,8 +33,8 @@ const refreshPositions = (queryClient: QueryClient) => {
 };
 
 /**
- * Refreshes positions once per borrow that is done, now and twice more as
- * vaults.fyi catches up, from the borrow flow's state: a borrow done here or
+ * Refreshes positions once per operation that is done, now and twice more
+ * as the RPC catches up, from the borrow flow's state: a borrow done here or
  * restored after a reload. The follow-ups outlive the page; a later done
  * borrow replaces them.
  */

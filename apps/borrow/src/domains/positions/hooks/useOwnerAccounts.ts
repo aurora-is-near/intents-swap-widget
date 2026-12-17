@@ -51,9 +51,8 @@ const logIntermediary = (
 
 export type OwnerAccounts = {
   /**
-   * The accounts whose loans are read, lowercase: the intermediary first,
-   * then the connected wallet when it is an EVM address. Empty while
-   * disconnected or while the intermediary is looked up.
+   * The accounts whose loans are read, lowercase: the intermediary alone.
+   * Empty while disconnected or while the intermediary is looked up.
    */
   owners: string[];
   /** The account Borrow's loans sit under; Borrow manages only its loans. */
@@ -66,8 +65,8 @@ export type OwnerAccounts = {
  * Whose loans My positions shows. Borrow opens each loan under the wallet's
  * intermediary (the execution's own EVM account, not the wallet), which the
  * Intents Connect API names for any wallet family without a signature, so it
- * is looked up once per wallet. An EVM wallet's own loans, opened elsewhere,
- * are read too and shown read-only.
+ * is looked up once per wallet. The wallet's own loans, opened elsewhere,
+ * are not shown.
  */
 export const useOwnerAccounts = (): OwnerAccounts => {
   const { address, family, wallet } = useWallet();
@@ -116,11 +115,10 @@ export const useOwnerAccounts = (): OwnerAccounts => {
     };
   }
 
-  const wallets = family === 'evm' ? [address.toLowerCase()] : [];
   const evm = intermediary.data.evm.toLowerCase();
 
   return {
-    owners: [...new Set([evm, ...wallets])],
+    owners: [evm],
     intermediary: evm,
     status: 'success',
     refetch,
