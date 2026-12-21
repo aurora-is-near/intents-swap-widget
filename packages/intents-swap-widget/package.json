@@ -1,6 +1,6 @@
 {
   "name": "@aurora-is-near/intents-swap-widget",
-  "version": "7.39.0",
+  "version": "7.39.1",
   "description": "Provides components and hooks to build your own Intents swap widget",
   "author": "Maksim Vashchuk",
   "license": "MIT",
@@ -60,7 +60,7 @@
     "react-dom": ">=18.2.0"
   },
   "dependencies": {
-    "@aurora-is-near/intents-connect": "^7.39.0",
+    "@aurora-is-near/intents-connect": "^7.39.1",
     "@defuse-protocol/intents-sdk": "^0.43.3",
     "@defuse-protocol/internal-utils": "^0.13.0",
     "@defuse-protocol/one-click-sdk-typescript": "^0.1.26",
