@@ -132,7 +132,7 @@ export const assertSwapTransferIntent = (
     throw mismatch('it must be exactly one transfer');
   }
 
-  const { tokens } = transfers[0];
+  const tokens = transfers[0]?.tokens;
 
   if (
     !tokens ||
