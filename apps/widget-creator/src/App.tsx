@@ -8,7 +8,11 @@ import { CreatorProvider, QueryProvider } from './providers';
 import { IntegrationModal } from './features/IntegrationModal';
 import { useApplyRemoteWidgetConfig } from './hooks/useApplyRemoteWidgetConfig';
 import { useSyncRemoteWidgetConfig } from './hooks/useSyncRemoteWidgetConfig';
-import { getUrlBooleanParam, getUrlParam } from './utils/get-url-param';
+import {
+  getUrlBooleanParam,
+  getUrlParam,
+  isFramed,
+} from './utils/get-url-param';
 
 import { Menu } from './components/Menu';
 import { Header } from './components/Header';
@@ -112,6 +116,25 @@ const AppContent = () => {
     setIsDrawerOpen(false);
     setIsExportModalOpen(true);
   };
+
+  // Only the embed view may be framed. Refuse to render the dashboard inside
+  // another site's frame, so its controls cannot be clickjacked.
+  if (!isEmbedded && isFramed()) {
+    return (
+      <div className="flex flex-col justify-center items-center gap-csw-lg w-full h-full p-csw-2xl text-center text-csw-gray-50">
+        <p className="text-csw-label-md">
+          Intents Studio can&apos;t be opened inside another page.
+        </p>
+        <a
+          className="text-csw-label-md text-csw-accent-200 underline"
+          href={window.location.href}
+          target="_blank"
+          rel="noopener noreferrer">
+          Open Intents Studio in a new tab
+        </a>
+      </div>
+    );
+  }
 
   if (isEmbedded && isRemoteConfigLoading) {
     return (
