@@ -2213,10 +2213,10 @@
     valibot "^1.0.0"
     viem "^2.0.0"
 
-"@defuse-protocol/one-click-sdk-typescript@^0.1.25":
-  version "0.1.25"
-  resolved "https://registry.yarnpkg.com/@defuse-protocol/one-click-sdk-typescript/-/one-click-sdk-typescript-0.1.25.tgz#3a43e604dff6eca639167d878a120a0af2ec885f"
-  integrity sha512-y8fm8V7bPKYfJrhJOUWMG5/IFb1aMcIFHiM5PRDQngd33enhcDGGYJCNwM6y5o4pZZtlU1FroHB8OlA3NkxhzQ==
+"@defuse-protocol/one-click-sdk-typescript@^0.1.26":
+  version "0.1.26"
+  resolved "https://registry.yarnpkg.com/@defuse-protocol/one-click-sdk-typescript/-/one-click-sdk-typescript-0.1.26.tgz#b8a21d0dc232142a1e129bb423d0f712b5945867"
+  integrity sha512-vYoBgEbppergtYd/H1IaJW9Jm5mPrX+jAwuuhMvDFstirJB53KFe2HnGLTg0KNyg6qztbOeDK0sA/oEAee+EAw==
   dependencies:
     "@noble/hashes" "^1.3.3"
     "@scure/base" "^1.0.0 || ^2.0.0"
