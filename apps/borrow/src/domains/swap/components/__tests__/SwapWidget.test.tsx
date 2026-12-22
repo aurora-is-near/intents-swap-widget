@@ -76,6 +76,13 @@ describe('SwapWidget', () => {
     },
   );
 
+  it.each(['confidential', 'public'] as const)(
+    'offers Intents balances in %s mode',
+    (mode) => {
+      expect(configFor(mode).enableAccountAbstraction).toBe(true);
+    },
+  );
+
   it('reads balances through Alchemy with the app’s key', () => {
     expect(configFor('confidential').alchemyApiKey).toBe('alchemy-key');
   });

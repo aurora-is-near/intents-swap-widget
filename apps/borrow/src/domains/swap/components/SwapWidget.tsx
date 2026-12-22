@@ -44,6 +44,7 @@ export function SwapWidget({ mode }: SwapWidgetProps) {
       // the widget's public RPCs.
       alchemyApiKey: ALCHEMY_API_KEY,
       confidentialMode: mode,
+      enableAccountAbstraction: true,
       connectedWallets: { default: address ?? null },
       intentsAccountType: family ?? undefined,
       // intents-connect types `near` as a signer only, but `useNearConnector`
