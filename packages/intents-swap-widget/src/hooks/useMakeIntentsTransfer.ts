@@ -13,11 +13,13 @@ import { getTransactionLink } from '@/utils/formatters/getTransactionLink';
 import { isUserDeniedSigning } from '@/utils/checkers/isUserDeniedSigning';
 import { useComputedSnapshot, useUnsafeSnapshot } from '@/machine/snap';
 import { FALLBACK_REFERRAL } from '@/constants';
+import { NATIVE_NEAR_DUMB_ASSET_ID, WNEAR_ASSET_ID } from '@/constants/tokens';
 import {
   assertPreparedIntent,
   requestIntentForSigning,
   submitSignedIntent,
 } from '@/utils/intents/oneClickIntentApi';
+import { assertSwapTransferIntent } from '@/utils/intents/assertSwapTransferIntent';
 
 import type { TransferResult } from '@/types/transfer';
 import type { Context } from '@/machine/context';
@@ -36,7 +38,7 @@ type MakeArgs = {
   onPending: (reason: 'WAITING_CONFIRMATION' | 'PROCESSING') => void;
 };
 
-const getDepositAddress = (ctx: Context) => {
+const getQuote = (ctx: Context) => {
   if (!ctx.quote || ctx.quote.dry) {
     throw new TransferError({
       code: 'TRANSFER_INVALID_INITIAL',
@@ -44,7 +46,14 @@ const getDepositAddress = (ctx: Context) => {
     });
   }
 
-  return ctx.quote.depositAddress;
+  if (ctx.quote.type !== 'QUOTE_REAL_WITH_AMOUNT') {
+    throw new TransferError({
+      code: 'TRANSFER_INVALID_INITIAL',
+      meta: { message: 'An intents transfer needs a quote with an amount' },
+    });
+  }
+
+  return ctx.quote;
 };
 
 const CONFIDENTIAL_SIGN_IN_MESSAGE =
@@ -125,7 +134,12 @@ export const useMakeIntentsTransfer = ({
       });
     }
 
-    const depositAddress = getDepositAddress(ctx);
+    const { depositAddress, amountIn } = getQuote(ctx);
+    // The quote's origin asset, which the intent must transfer.
+    const sourceAssetId =
+      ctx.sourceToken.assetId === NATIVE_NEAR_DUMB_ASSET_ID
+        ? WNEAR_ASSET_ID
+        : ctx.sourceToken.assetId;
 
     // Funds on Confidential Intents move only with the user's session.
     const isConfidential = !!ctx.sourceToken.isConfidential;
@@ -161,6 +175,16 @@ export const useMakeIntentsTransfer = ({
       });
 
       assertPreparedIntent(generated.intent, signer.standard);
+
+      // The fee service builds the intent, so check it does what the accepted
+      // quote says before the user is asked to sign it.
+      assertSwapTransferIntent(generated.intent, {
+        signerId,
+        depositAddress,
+        tokenId: sourceAssetId,
+        amount: amountIn,
+        isConfidential,
+      });
 
       logger.debug('[WIDGET] Sign the exact 1Click intent payload.', {
         correlationId: generated.correlationId,

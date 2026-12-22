@@ -526,6 +526,12 @@ Allows you to pass extra attributes with each 1Click quote request.
 Includes: `virtualChainRecipient`, `virtualChainRefundRecipient`, `sessionId`,
 `customRecipientMsg`.
 
+`virtualChainRecipient` and `virtualChainRefundRecipient` decide where swap
+output and refunds are delivered on a virtual chain such as Aurora, and take
+precedence over the connected wallet and any send address the user enters. The
+widget does not show them to the user. Set them only from configuration you
+control, and never from user-controlled input such as URL query parameters.
+
 `customRecipientMsg` is an optional string passed as the message to
 `ft_transfer_call` when withdrawing tokens to NEAR. If omitted or empty, it is
 not included in the quote request, and 1Click uses `ft_transfer` instead.
