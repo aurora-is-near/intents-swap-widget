@@ -67,6 +67,14 @@ const errorCopy =
           button: 'Close',
           tone: 'error',
         };
+      // No artboard: a partial repay below one borrow share (Morpho Blue).
+      case 'repayTooSmall':
+        return {
+          title: 'Amount too small',
+          text: `This share of the debt is too small to repay. Pick a larger share and try again.`,
+          button: 'Edit amount',
+          tone: 'error',
+        };
       case 'ownerMismatch':
         return {
           title: 'This wallet doesn’t hold the loan',

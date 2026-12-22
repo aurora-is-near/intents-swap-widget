@@ -14,10 +14,10 @@ import { useRestoreManage } from '@/domains/manage/hooks/useRestoreManage';
 import { useMarketSnapshots } from '@/domains/markets/hooks/useMarketSnapshots';
 import { useMarketAdapters } from '@/domains/markets/providers/MarketAdaptersProvider';
 import {
-  AAVE_REPAY_INTENT,
-  AAVE_SUPPLY_INTENT,
-  AAVE_WITHDRAW_INTENT,
-} from '@/domains/markets/aaveV3/config/manageActions';
+  REPAY_INTENTS,
+  SUPPLY_INTENTS,
+  WITHDRAW_INTENTS,
+} from '@/domains/markets/config/intents';
 import { repayDialogContent } from '@/domains/repay/components/RepayDialog/repayDialogContent';
 import { RepayPanel } from '@/domains/repay/components/RepayPanel/RepayPanel';
 import { repayOperation } from '@/domains/repay/operation';
@@ -40,7 +40,6 @@ import {
 import { resolveManageTarget } from '../model/manageTarget';
 import { shownSymbol } from '../model/reserves';
 import {
-  markRepaid,
   markWithdrawn,
   pruneSettled,
   useSettledOperations,
@@ -99,8 +98,7 @@ const dialogProps = <I, F, K extends string>(flow: ManageFlow<I, F, K>) => ({
 /**
  * Repay, withdraw and Add collateral for My positions: their flows
  * (`useManageFlow`), their restore after a reload, the positions refresh
- * once one is done, and the marks that show a repay or withdraw before
- * vaults.fyi catches up.
+ * once one is done, and the mark behind the Withdrawn card.
  */
 export const usePositionManagement = ({
   onSelect,
@@ -130,34 +128,22 @@ export const usePositionManagement = ({
 
   useRestoreManage({
     address,
-    intent: AAVE_REPAY_INTENT,
+    intents: REPAY_INTENTS,
     idle,
     onRestore: repay.restore,
   });
   useRestoreManage({
     address,
-    intent: AAVE_WITHDRAW_INTENT,
+    intents: WITHDRAW_INTENTS,
     idle,
     onRestore: withdraw.restore,
   });
   useRestoreManage({
     address,
-    intent: AAVE_SUPPLY_INTENT,
+    intents: SUPPLY_INTENTS,
     idle,
     onRestore: add.restore,
   });
-
-  // Done here: marked, so the loan shows repaid (or gone) at once.
-  const repaidId =
-    repay.state.kind === 'done' && repay.figures?.full
-      ? repay.input?.position.id
-      : undefined;
-
-  useEffect(() => {
-    if (repaidId) {
-      markRepaid(repaidId);
-    }
-  }, [repaidId]);
 
   const withdrawnInput =
     withdraw.state.kind === 'done' ? withdraw.input : undefined;
@@ -328,7 +314,7 @@ export const usePositionManagement = ({
         amountLabel={mark.amountLabel}
         recipientLabel={mark.recipientLabel}
         onNewLoan={() => {
-          pruneSettled({ repaid: [], withdrawn: [positionId] });
+          pruneSettled({ withdrawn: [positionId] });
           void navigate({ to: '/', resetScroll: false });
         }}
       />

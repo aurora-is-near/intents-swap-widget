@@ -58,7 +58,80 @@ const signedResponse = sign({
   },
 });
 
+// A real quote signed by 1Click. The quotes above are signed over the SDK's own
+// hash, so they can't tell when that hash differs from what 1Click signs.
+const auroraQuoteRequest = {
+  dry: false,
+  swapType: QuoteRequest.swapType.EXACT_INPUT,
+  depositType: QuoteRequest.depositType.ORIGIN_CHAIN,
+  depositMode: QuoteRequest.depositMode.SIMPLE,
+  quoteWaitingTimeMs: 0,
+  amount: '3088500',
+  originAsset:
+    'nep141:arb-0xaf88d065e77c8cc2239327c5edb3a432268e5831.omft.near',
+  destinationAsset:
+    'nep141:aaaaaa20d9e0e2461697782ef11675f668207961.factory.bridge.near',
+  slippageTolerance: 100,
+  refundTo: '0x195954FBa43C1A4266F5A66B4Fe468f459Fd0611',
+  refundType: QuoteRequest.refundType.ORIGIN_CHAIN,
+  recipient: 'aurora',
+  recipientType: QuoteRequest.recipientType.DESTINATION_CHAIN,
+  virtualChainRecipient: '0x195954FBa43C1A4266F5A66B4Fe468f459Fd0611',
+  deadline: '2026-12-21T15:24:58.901Z',
+} satisfies QuoteRequest;
+
+const auroraResponse: QuoteResponse = {
+  correlationId: '84072819-337f-4e02-ba4f-eb41f18f36a6',
+  timestamp: '2026-12-21T14:24:59.515Z',
+  signature:
+    'ed25519:2f6nmhMQQZNDUDFGMe3f2i5Y4KtSdD1gm4rMVB8YVkFQorC1DDyv8ZoHBZuHq5ek35oggzywKrfD56ouQ8KCNbkF',
+  quoteRequest: {
+    ...auroraQuoteRequest,
+    referral: 'aurora-widget-widget-studio-user',
+  },
+  quote: {
+    timeEstimate: 27,
+    deadline: '2026-12-24T15:24:58.901Z',
+    timeWhenInactive: '2026-12-24T15:24:58.901Z',
+    depositAddress: '0x30d328C6964Bc7F4b5838f03c558cc0ac48056f1',
+    amountIn: '3088500',
+    amountInFormatted: '3.0885',
+    amountInUsd: '3.087539476500',
+    minAmountIn: '3088500',
+    amountOut: '117723305528173753192',
+    amountOutFormatted: '117.723305528173753192',
+    amountOutUsd: '3.072401689327',
+    minAmountOut: '116546072472892015660',
+    refundFee: '5300',
+    withdrawFee: '0',
+  },
+};
+
 describe('isQuoteSignatureValid', () => {
+  it('accepts a real 1Click quote to Aurora', () => {
+    expect(isQuoteSignatureValid(auroraQuoteRequest, auroraResponse)).toBe(
+      true,
+    );
+  });
+
+  it('rejects a real Aurora quote whose virtual chain recipient was changed', () => {
+    const virtualChainRecipient = '0x0000000000000000000000000000000000000001';
+
+    // Changed on both sides, so only the signature can catch it.
+    expect(
+      isQuoteSignatureValid(
+        { ...auroraQuoteRequest, virtualChainRecipient },
+        {
+          ...auroraResponse,
+          quoteRequest: {
+            ...auroraResponse.quoteRequest,
+            virtualChainRecipient,
+          },
+        },
+      ),
+    ).toBe(false);
+  });
+
   it('accepts a quote signed by the 1Click key', () => {
     expect(isQuoteSignatureValid(quoteRequest, signedResponse, publicKey)).toBe(
       true,

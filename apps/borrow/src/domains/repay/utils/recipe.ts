@@ -24,4 +24,12 @@ export type RepayParams = {
    * atomic, as in the plan's quote.
    */
   amount?: string;
+  /**
+   * A full repay where the protocol takes it by borrow shares (Morpho
+   * Blue): the debt's shares, read on-chain, as a decimal string. Shares
+   * don't grow with interest, so the read stays good until the run; what
+   * arrives must cover their value, and the rest stays at the intermediary.
+   * Adapters that cap a repay at the debt (Aave) ignore it.
+   */
+  shares?: string;
 };

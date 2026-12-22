@@ -1,12 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupportedToken } from '@aurora-is-near/intents-connect';
 
+import { listDeliveredTokens } from '../../../utils/deliveredTokens';
 import { AAVE_V3_MARKETS } from '../../config/registry';
-import {
-  intersectSupported,
-  listDeliveredTokens,
-  withDeliveredAssets,
-} from '../supported';
+import { intersectSupported, withDeliveredAssets } from '../supported';
 import type {
   AaveBorrowReserve,
   AaveCollateralReserve,

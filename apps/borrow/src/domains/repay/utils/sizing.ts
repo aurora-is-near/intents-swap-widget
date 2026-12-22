@@ -51,3 +51,42 @@ export const repayTarget = ({
 
   return { target: (debt * bps) / 10_000n, full: false };
 };
+
+/**
+ * A repay where the protocol holds the debt in borrow shares (Morpho Blue),
+ * which reverts on a repay above the debt rather than capping it. So it
+ * always goes by shares: all of them to clear the debt, else that share of
+ * them, rounded down. Shares don't grow with interest, so the target is what
+ * they owe, rounded up, plus the full repay's interest buffer and one unit;
+ * the protocol takes their value and the rest stays at the intermediary.
+ */
+export const repayBySharesTarget = ({
+  debt,
+  borrowShares,
+  pct,
+  variableBorrowApr,
+}: {
+  /** What the shares owe now, atomic, as read on-chain. */
+  debt: bigint;
+  /** The debt's borrow shares, as read on-chain. */
+  borrowShares: bigint;
+  /** Whole percent of the debt, 1 to 100. */
+  pct: number;
+  /** As a fraction (0.0485 = 4.85%). */
+  variableBorrowApr: number;
+}): RepayTarget & {
+  /** The borrow shares to repay. */
+  shares: bigint;
+  /** The debt they repay now, atomic. */
+  owed: bigint;
+} => {
+  const full = pct >= 100;
+  const bps = BigInt(Math.max(0, Math.round(pct * 100)));
+  const shares = full ? borrowShares : (borrowShares * bps) / 10_000n;
+  const owed =
+    full || borrowShares === 0n ? debt : ceilDiv(debt * shares, borrowShares);
+
+  const { target } = repayTarget({ debt: owed, pct: 100, variableBorrowApr });
+
+  return { target, full, shares, owed };
+};

@@ -1,5 +1,5 @@
-import { readEnv } from '@/env';
-
+import { devPin } from '../../config/actionPins';
+import type { ActionPin } from '../../config/actionPins';
 import type { AaveBorrowToken } from './borrowAction';
 
 /**
@@ -31,13 +31,6 @@ import type { AaveBorrowToken } from './borrowAction';
  * `VITE_AAVE_SUPPLY_ACTION`, to try a staging action.
  */
 
-/** A hosted action as the app pins it: resolved only with this hash. */
-export type ActionPin = {
-  readonly id: string;
-  readonly version: number;
-  readonly sha256Hash: string;
-};
-
 /** Published pins, as the demo actions API lists them (2026-12-01). */
 const PUBLISHED_REPAY_ACTION: ActionPin | undefined = {
   id: 'aave-v3-repay',
@@ -59,20 +52,6 @@ const PUBLISHED_SUPPLY_ACTION: ActionPin | undefined = {
   sha256Hash:
     '9f1f38a23b481d3e1fb8dd8744d72b7eb449bf5ea8cb9b1a57a3664d1f8c92ad',
 };
-
-/** `id@version#sha256` as a pin; `undefined` for anything else. */
-export const parseActionPin = (
-  value: string | undefined,
-): ActionPin | undefined => {
-  const match = /^([\w-]+)@(\d+)#([0-9a-f]{64})$/.exec(value ?? '');
-
-  return match
-    ? { id: match[1]!, version: Number(match[2]), sha256Hash: match[3]! }
-    : undefined;
-};
-
-const devPin = (value: string | undefined) =>
-  import.meta.env.DEV ? parseActionPin(readEnv(value)) : undefined;
 
 /** The repay action's pin, or `undefined` while there is none. */
 export const REPAY_ACTION: ActionPin | undefined =

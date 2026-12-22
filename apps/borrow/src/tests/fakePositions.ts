@@ -1,23 +1,15 @@
 import { parseUnits } from 'viem';
-import { vi } from 'vitest';
 
-import type {
-  LoanPosition,
-  PositionAsset,
-  PositionMarketRef,
-  PositionsReader,
-} from '@/domains/positions/types';
+import type { LoanPosition, PositionAsset } from '@/domains/positions/types';
+
+import { FAKE_ARB, FAKE_BASE } from './fakeMarkets';
 
 export const INTERMEDIARY = '0x00000000000000000000000000000000000000aa';
 export const EVM_WALLET = '0x00000000000000000000000000000000000000bb';
-export const BASE_MARKET: PositionMarketRef = {
-  network: 'base',
-  marketId: '0xa238dd80c259a72e81d7e4664a9801593f98d1c5',
-};
-export const ARB_MARKET: PositionMarketRef = {
-  network: 'arbitrum',
-  marketId: '0x794a61358d6845594f94dc1db02a252b5b4814ad',
-};
+
+/** Where a fake loan sits: a fake market's chain and id. */
+export const BASE_MARKET = { network: FAKE_BASE.chain, marketId: FAKE_BASE.id };
+export const ARB_MARKET = { network: FAKE_ARB.chain, marketId: FAKE_ARB.id };
 
 let fakeAssetCount = 0;
 
@@ -44,7 +36,7 @@ export const fakeAsset = (
   };
 };
 
-/** An active Aave V3 Base loan of `owner`: 1 WETH against 1,200 USDC. */
+/** An active loan of `owner` on the fake Base market: 1 WETH against 1,200 USDC. */
 export const fakeLoan = (
   overrides: Partial<LoanPosition> = {},
 ): LoanPosition => {
@@ -55,11 +47,11 @@ export const fakeLoan = (
   };
 
   return {
-    id: `${market.network}:${market.marketId}:${owner}`,
-    provider: 'aave-v3',
+    id: `${market.marketId}:${owner}`,
+    provider: 'fake',
     providerName: 'Aave',
     chainLabel: market.network === 'base' ? 'Base' : 'Arbitrum',
-    marketName: 'Aave V3 Base',
+    marketName: 'Aave V3',
     manageable: true,
     collateral: [fakeAsset('WETH', 1, 3000)],
     debt: [fakeAsset('USDC', 1200, 1200)],
@@ -97,35 +89,12 @@ export const fakeRepaidLoan = (
   });
 
 /**
- * A `PositionsReader` whose reads are mocks: by default the owner holds
- * nothing and every market is read without a loan.
- */
-export const createFakePositionsReader = () =>
-  ({
-    readOwnerPositions: vi.fn(async (_owner: string) => [] as LoanPosition[]),
-    readMarketPosition: vi.fn(
-      async (_owner: string, _market: PositionMarketRef) =>
-        null as LoanPosition | null,
-    ),
-    readMarketRisk: vi.fn(async (_market: PositionMarketRef) => ({
-      assets: {},
-    })),
-    repaidMarkets: () => [BASE_MARKET, ARB_MARKET],
-  }) satisfies PositionsReader;
-
-/**
- * Stand-ins for whole-app tests, so no test reads vaults.fyi or looks up an
- * intermediary over the network: the App's reader is `reader`, and a
- * connected wallet's only owner account is `INTERMEDIARY`.
+ * Stand-in for whole-app tests, so no test looks up an intermediary over the
+ * network: a connected wallet's only owner account is `INTERMEDIARY`.
  *
- * `vi.mock` is hoisted per file, so each test file keeps its own calls:
- * `vi.mock('@/domains/positions/vaultsFyi/createVaultsFyiReader', async () => (await import('@/tests/fakePositions')).createVaultsFyiReaderMock(reader))`
- * and `vi.mock('@/domains/positions/hooks/useOwnerAccounts', async () => (await import('@/tests/fakePositions')).createOwnerAccountsMock())`.
+ * `vi.mock` is hoisted per file, so each test file keeps its own call:
+ * `vi.mock('@/domains/positions/hooks/useOwnerAccounts', async () => (await import('@/tests/fakePositions')).createOwnerAccountsMock())`.
  */
-export const createVaultsFyiReaderMock = (
-  reader: PositionsReader = createFakePositionsReader(),
-) => ({ createVaultsFyiReader: () => reader });
-
 export const createOwnerAccountsMock = async () => {
   const { useWallet } = await import('@/domains/wallet/hooks/useWallet');
 

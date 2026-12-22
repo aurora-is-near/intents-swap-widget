@@ -33,7 +33,7 @@ vi.mock('@/domains/wallet/hooks/useConnectWallet', () => ({
 
 const atRisk = fakeLoan({
   ...ARB_MARKET,
-  marketName: 'Aave V3 Arbitrum',
+  marketName: 'Aave V3',
   health: 1.08,
   ltv: 0.75,
   status: 'at-risk',
@@ -135,13 +135,13 @@ describe('PositionsView', () => {
     view({ positions: [fakeLoan()] });
 
     const card = screen.getByRole('region', {
-      name: 'WETH → USDC, Aave V3 Base on Base',
+      name: 'WETH → USDC, Aave V3 on Base',
     });
 
     const figure = (label: string) =>
       within(card).getByText(label).nextElementSibling;
 
-    expect(within(card).getByText('Aave V3 Base · 4.85% APR')).toBeVisible();
+    expect(within(card).getByText('Aave V3 · 4.85% APR')).toBeVisible();
     expect(figure('Collateral')).toHaveTextContent('1 WETH≈ $3,000.00 · Base');
     expect(figure('Debt')).toHaveTextContent('1,200 USDC');
     expect(figure('Health')).toHaveTextContent('2.08');
@@ -281,6 +281,42 @@ describe('PositionsView', () => {
       withdrawnCard: () => undefined,
       dialogs: null,
       ...overrides,
+    });
+
+    it('shows one loan card as the selected loan changes', () => {
+      const loans = [
+        fakeLoan({ id: 'morpho-blue:base:weth-usdc:0xaa' }),
+        fakeLoan({ id: 'aave-v3:arb:0xaa' }),
+      ];
+
+      // Keyed as the real panel is: by the loan's id.
+      const keyed = manage({
+        panel: (position) => (
+          <section key={position.id} aria-label="Manage position" />
+        ),
+      });
+
+      const props = {
+        partial: false,
+        positions: loans,
+        refetch: vi.fn(),
+        status: 'success' as const,
+        onSelect: vi.fn(),
+        manage: keyed,
+      };
+
+      const { rerender } = render(
+        <PositionsView {...props} selectedId={loans[0]!.id} />,
+      );
+
+      [loans[1]!, loans[0]!, loans[1]!].forEach(({ id }) => {
+        rerender(<PositionsView {...props} selectedId={id} />);
+      });
+
+      expect(screen.getAllByText(/^active loan$/i)).toHaveLength(1);
+      expect(
+        screen.getAllByRole('region', { name: 'Manage position' }),
+      ).toHaveLength(1);
     });
 
     it('puts the panel beside the loan instead of the placeholder', () => {

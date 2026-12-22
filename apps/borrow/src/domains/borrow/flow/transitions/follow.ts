@@ -1,7 +1,8 @@
 import type { Execution } from '@aurora-is-near/intents-connect';
 
+import { BORROW_INTENTS, isIntentOf } from '@/domains/markets/config/intents';
+
 import { AWAITING_FUNDS } from '../../stores/executionProgress';
-import { AAVE_BORROW_INTENT } from '../../utils/recipe';
 import { STATUS_STEP } from '../guards';
 import { attemptOf, freshRun } from '../state';
 import { maxStep, toPending } from './progress';
@@ -60,7 +61,7 @@ export const follow = (
 const isOtherIntent = (open: Execution) => {
   const intent = open.metadata?.intent;
 
-  return intent !== undefined && intent !== AAVE_BORROW_INTENT;
+  return intent !== undefined && !isIntentOf(BORROW_INTENTS, intent);
 };
 
 /**

@@ -12,3 +12,15 @@ import { createFakeAdapter } from './fakeMarkets';
 export const createAaveV3Mock = () => ({
   createAaveV3Adapter: () => createFakeAdapter({ id: 'aave-v3' }),
 });
+
+/**
+ * A stand-in for `@/domains/markets/morphoBlue`, for the same files: an
+ * adapter that lists no markets, so the fake Aave markets are the only ones
+ * and nothing reads Base.
+ *
+ * `vi.mock('@/domains/markets/morphoBlue', async () => (await import('@/tests/aaveV3Mock')).createMorphoBlueMock())`.
+ */
+export const createMorphoBlueMock = () => ({
+  createMorphoBlueAdapter: () =>
+    createFakeAdapter({ id: 'morpho-blue', listMarkets: async () => [] }),
+});

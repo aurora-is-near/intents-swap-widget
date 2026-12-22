@@ -24,24 +24,17 @@ import { MarketError } from './MarketError';
 import type { MarketPair, ProviderRow } from '../../model/marketRows';
 
 /**
- * Borrow's launch providers, Aave alone: the number of skeletons shown
+ * Borrow's launch providers, Morpho and Aave: the number of skeletons shown
  * while the market list itself is still loading.
  */
-const LAUNCH_PROVIDER_COUNT = 1;
+const LAUNCH_PROVIDER_COUNT = 2;
 
 /**
- * Morpho and Spark as drawn beside Aave (Web-Borrow-NotConnected.dc.html
- * lines 1127–1129), sample figures only: Borrow does not lend on them yet.
+ * Spark as drawn beside Morpho and Aave (Web-Borrow-NotConnected.dc.html
+ * lines 1127–1129), sample figures only: Borrow does not lend on it yet.
  * The APR is the artboard's rate for the borrowed asset, USDC's otherwise.
  */
 const STATIC_MARKETS = {
-  morpho: {
-    name: 'Morpho',
-    maxLtv: '84%',
-    liqLtv: '86%',
-    liquidity: '$412M',
-    rates: { USDC: 3.92, USDS: 4.05, DAI: 4.01, USDT: 4.28, GHO: 4.7 },
-  },
   spark: {
     name: 'Spark',
     maxLtv: '80%',
@@ -308,10 +301,9 @@ export function MarketList({
     }
   });
 
-  // The artboard's order: Morpho, Aave, Spark.
+  // The artboard's order: Morpho, Aave (the adapters' order), Spark.
   return (
     <MarketCards loading={loading}>
-      <StaticMarket borrow={pair.borrow} market={STATIC_MARKETS.morpho} />
       {content}
       <StaticMarket borrow={pair.borrow} market={STATIC_MARKETS.spark} />
     </MarketCards>

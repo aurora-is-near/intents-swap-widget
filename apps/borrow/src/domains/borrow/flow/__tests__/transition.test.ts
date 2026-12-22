@@ -180,6 +180,21 @@ describe('transition: the wallet lock', () => {
     expect(state).toMatchObject({ kind: 'error', error: 'busy' });
   });
 
+  it('shows a Morpho borrow on its way as the previous borrow', () => {
+    const previous = {
+      ...open('DEPOSIT_PROCESSING', true),
+      metadata: { intent: 'morpho_borrow' },
+    };
+
+    const { state, effects } = step(checking('quote'), listed(previous));
+
+    expect(state).toMatchObject({ kind: 'tracking' });
+    expect(effects).toContainEqual({
+      type: 'notifyPrevious',
+      execution: previous,
+    });
+  });
+
   it('is busy for a repayment on its way, never showing it as a borrow', () => {
     const repaying = {
       ...open('DEPOSIT_PROCESSING', true),

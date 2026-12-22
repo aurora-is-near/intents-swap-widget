@@ -31,13 +31,13 @@ const asset = (symbol: string, amount: number, usd: number): PositionAsset => {
 };
 
 const ACTIVE: LoanPosition = {
-  id: 'base:0xa238dd80c259a72e81d7e4664a9801593f98d1c5:0xaa',
+  id: 'aave-v3:base:0xaa',
   provider: 'aave-v3',
   providerName: 'Aave',
   network: 'base',
   chainLabel: 'Base',
-  marketId: '0xa238dd80c259a72e81d7e4664a9801593f98d1c5',
-  marketName: 'Aave V3 Base',
+  marketId: 'aave-v3:base',
+  marketName: 'Aave V3',
   owner: '0xaa',
   manageable: true,
   collateral: [asset('WETH', 1, 3000)],
@@ -55,11 +55,11 @@ const ACTIVE: LoanPosition = {
 
 const AT_RISK: LoanPosition = {
   ...ACTIVE,
-  id: 'arbitrum:0x794a61358d6845594f94dc1db02a252b5b4814ad:0xaa',
-  network: 'arbitrum',
+  id: 'aave-v3:arb:0xaa',
+  network: 'arb',
   chainLabel: 'Arbitrum',
-  marketId: '0x794a61358d6845594f94dc1db02a252b5b4814ad',
-  marketName: 'Aave V3 Arbitrum',
+  marketId: 'aave-v3:arb',
+  marketName: 'Aave V3',
   collateral: [asset('WBTC', 0.025, 2500), asset('WETH', 0.5, 1500)],
   debt: [asset('USDC', 2000, 2000), asset('USDT', 1000, 1000)],
   collateralUsd: 4000,

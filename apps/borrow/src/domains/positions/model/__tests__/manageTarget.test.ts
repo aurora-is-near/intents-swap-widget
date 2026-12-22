@@ -34,7 +34,7 @@ const snapshots = [
 ];
 
 describe('resolveManageTarget', () => {
-  it('matches the market by chain and protocol, and each reserve by address', () => {
+  it('matches the market by its id, and each reserve by address', () => {
     const target = resolveManageTarget(loan(), snapshots, [spark, aave]);
 
     expect(target).toMatchObject({
@@ -77,7 +77,7 @@ describe('resolveManageTarget', () => {
       resolveManageTarget(loan({ manageable: false }), snapshots, [aave]),
     ).toBeUndefined();
     expect(
-      resolveManageTarget(loan({ network: 'polygon' }), snapshots, [aave]),
+      resolveManageTarget(loan({ marketId: 'fake:pol' }), snapshots, [aave]),
     ).toBeUndefined();
   });
 

@@ -1,10 +1,6 @@
-import {
-  actionRecipe,
-  BACKEND_PLACEHOLDERS,
-} from '@aurora-is-near/intents-connect';
+import { actionRecipe } from '@aurora-is-near/intents-connect';
 import type {
   IntentsConnectActionsApi,
-  StepContext,
   SupportedToken,
 } from '@aurora-is-near/intents-connect';
 
@@ -14,6 +10,8 @@ import type { BorrowParams } from '@/domains/borrow/utils/recipe';
 import type { RepayParams } from '@/domains/repay/utils/recipe';
 import type { WithdrawParams } from '@/domains/withdraw/utils/recipe';
 
+import { bridgeInInputs } from '../utils/bridgeInInputs';
+import { listDeliveredTokens } from '../utils/deliveredTokens';
 import {
   AAVE_BORROW_INTENT,
   AAVE_BORROW_MARKETS,
@@ -41,11 +39,8 @@ import {
   markCoverage,
   onlyCovered,
 } from './utils/coverage';
-import {
-  intersectSupported,
-  listDeliveredTokens,
-  withDeliveredAssets,
-} from './utils/supported';
+import { intersectSupported, withDeliveredAssets } from './utils/supported';
+import type { ActionPin } from '../config/actionPins';
 import type {
   BorrowReserve,
   CollateralReserve,
@@ -56,10 +51,9 @@ import type {
   SupplyRecipeInput,
   WithdrawRecipeInput,
 } from '../types';
-import type { ActionPin } from './config/manageActions';
+import type { SupportedTokensApi } from '../utils/deliveredTokens';
 import type { AaveMarket } from './config/registry';
 import type { AaveReadClient } from './reserves';
-import type { SupportedTokensApi } from './utils/supported';
 
 const AAVE_V3_ADAPTER_ID = 'aave-v3';
 
@@ -76,35 +70,6 @@ export type AaveV3AdapterOptions = {
    * offer that action.
    */
   actions?: { repay?: ActionPin; withdraw?: ActionPin; supply?: ActionPin };
-};
-
-/**
- * A bridge-in's amount inputs: the bridged asset and amount, which the action
- * needs for its quote though the runner keeps its own and takes only the
- * steps. Those steps spend `{MIN_AMOUNT_OUT}`, which only the placeholder fee
- * strategy (the default) substitutes; under `threeRound` the runner's concrete
- * amounts would never reach them, so that fails here. `amountParam` is the
- * recipe param `amount` comes from, for the error.
- */
-const bridgeInInputs = (
-  action: 'borrow' | 'repay' | 'supply',
-  ctx: StepContext,
-  { originAsset, amount }: { originAsset?: string; amount?: string },
-  amountParam = 'amount',
-) => {
-  if (ctx.amount !== BACKEND_PLACEHOLDERS.minAmountOut) {
-    throw new Error(
-      `the ${action} action spends ${BACKEND_PLACEHOLDERS.minAmountOut} on bridge-in; plan it with the placeholder fee strategy`,
-    );
-  }
-
-  if (originAsset === undefined || amount === undefined) {
-    throw new Error(
-      `a bridge-in ${action} needs params.originAsset and params.${amountParam}`,
-    );
-  }
-
-  return { originAsset, amount };
 };
 
 /** The repay action's `debtAsset` for `borrow`; throws for one it doesn't cover. */
@@ -144,6 +109,7 @@ const toLendingMarket = (market: AaveMarket): LendingMarket => ({
   id: `${AAVE_V3_ADAPTER_ID}:${market.chain}`,
   provider: AAVE_V3_ADAPTER_ID,
   name: 'Aave',
+  marketName: 'Aave V3',
   chain: market.chain,
   chainId: market.chainId,
   chainLabel: market.chainLabel,

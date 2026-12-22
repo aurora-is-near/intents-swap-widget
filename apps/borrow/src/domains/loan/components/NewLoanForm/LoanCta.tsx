@@ -29,8 +29,11 @@ const PLAIN: Record<
 
 type LoanCtaProps = {
   state: CtaState;
-  /** The market the chip names while connecting: the selection, if any. */
-  marketName: string;
+  /**
+   * The market the chip names while connecting: the selection, if any.
+   * Before any market loads there is none, and the button names no market.
+   */
+  marketName?: string;
   onConnect: () => void;
   /** The ready state's action: starts the borrow flow. */
   onBorrow: () => void;
@@ -59,8 +62,14 @@ export function LoanCta({
     case 'connect':
       return (
         <Button className="mt-3.5 gap-2.5 rounded-16" onClick={onConnect}>
-          <span>Connect wallet to borrow on</span>
-          <MarketChip name={marketName} />
+          {marketName === undefined ? (
+            <span>Connect wallet to borrow</span>
+          ) : (
+            <>
+              <span>Connect wallet to borrow on</span>
+              <MarketChip name={marketName} />
+            </>
+          )}
         </Button>
       );
     case 'ready':

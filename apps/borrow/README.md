@@ -381,14 +381,9 @@ Solana row of the connect modal; NEAR and Stellar need no configuration):
   `BORROW_ACTIONS_LIVE=1 yarn test borrowAction.contract`, re-record
   `borrowAction.golden.json`).
 - `VITE_RPC_URL_BASE`, `VITE_RPC_URL_ARB`, `VITE_RPC_URL_POL`: the market
-  reads, including the
-  liquidity pre-check and the failed-step diagnosis.
-- `VAULTS_FYI_API_KEY` (server-side, never `VITE_`): My positions reads the
-  vaults.fyi borrow API through the same-origin proxy `/api/vaults-fyi`
-  (`server/vaultsFyiProxy.ts`, served by `vite-plugins/vaultsFyiProxy.ts` in
-  dev and preview and by the Edge Function `api/vaults-fyi.ts` on Vercel). The
-  proxy forwards only the read-only borrow position and market calls, GET only.
-  Optional `VAULTS_FYI_API_URL` (https only).
+  reads, including the liquidity pre-check and the failed-step diagnosis, and
+  My positions: the intermediary's loan in each market, read on-chain through
+  the market adapters (`readUserPosition`).
 
 See `.env.example` for each.
 

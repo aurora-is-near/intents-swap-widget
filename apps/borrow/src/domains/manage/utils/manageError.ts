@@ -14,6 +14,8 @@ export type ManageErrorReason =
   | 'ownerMismatch'
   /** Repay: the loan has no debt left on-chain. */
   | 'nothingOwed'
+  /** Repay: the share picked repays no whole borrow share (Morpho Blue). */
+  | 'repayTooSmall'
   /** Repay: a full repay's debt grew past what was quoted, while signing. */
   | 'debtChanged'
   /** Withdraw: debt is still owed on-chain, so it would be refused. */

@@ -14,7 +14,7 @@ import type { LoanPosition } from '@/domains/positions/types';
 
 import { debtUsdOf, projectedRisk } from '../model/repayForm';
 import { previewRepay } from './preview';
-import { repayTarget } from './sizing';
+import { repayBySharesTarget, repayTarget } from './sizing';
 import type { PreviewRepayPlan, RepayPreview } from './preview';
 
 /** What `start()` reads and prices a repay from. */
@@ -61,7 +61,10 @@ export type RepayFigures = {
 const ownerOf = (position: Pick<LoanPosition, 'owner'>) =>
   position.owner.toLowerCase() as Address;
 
-/** The loan's variable debt in `borrow`, read on-chain now. */
+/**
+ * The loan's variable debt in `borrow`, read on-chain now, and its borrow
+ * shares where the protocol holds them.
+ */
 const readDebt = async ({
   adapter,
   market,
@@ -78,7 +81,50 @@ const readDebt = async ({
     borrow.asset,
   ]);
 
-  return read.reserves[0]?.variableDebt ?? 0n;
+  const reserve = read.reserves[0];
+
+  return {
+    debt: reserve?.variableDebt ?? 0n,
+    borrowShares: reserve?.borrowShares,
+  };
+};
+
+/**
+ * What the repay asks 1Click for: by shares where the protocol holds the
+ * debt in them (`repayBySharesTarget`), else by assets (`repayTarget`).
+ */
+const sizeRepay = ({
+  debt,
+  borrowShares,
+  pct,
+  variableBorrowApr,
+}: {
+  debt: bigint;
+  borrowShares: bigint | undefined;
+  pct: number;
+  variableBorrowApr: number;
+}) => {
+  if (borrowShares === undefined) {
+    const sized = repayTarget({ debt, pct, variableBorrowApr });
+
+    return { ...sized, owed: sized.full ? debt : sized.target };
+  }
+
+  const sized = repayBySharesTarget({
+    debt,
+    borrowShares,
+    pct,
+    variableBorrowApr,
+  });
+
+  if (sized.shares <= 0n) {
+    throw new ManageError(
+      'repayTooSmall',
+      'This share of the debt is too small',
+    );
+  }
+
+  return sized;
 };
 
 /**
@@ -111,17 +157,20 @@ export const quoteRepay = async (
   preview: PreviewRepayPlan,
 ): Promise<{ preview: RepayPreview; figures: RepayFigures }> => {
   const { position, borrow, origin, pct } = input;
-  const debt = await readDebt(input);
+  const { debt, borrowShares } = await readDebt(input);
 
   if (debt <= 0n) {
     throw new ManageError('nothingOwed', 'This loan has no debt left');
   }
 
-  const { target, full } = repayTarget({
+  const sized = sizeRepay({
     debt,
+    borrowShares,
     pct,
     variableBorrowApr: borrow.variableBorrowApr,
   });
+
+  const { target, full, owed } = sized;
 
   const previewed = await previewRepay({
     preview,
@@ -131,6 +180,7 @@ export const quoteRepay = async (
     origin,
     target,
     owner: ownerOf(position),
+    ...('shares' in sized && { shares: sized.shares }),
   });
 
   const { quote } = previewed.preview.execution;
@@ -157,7 +207,7 @@ export const quoteRepay = async (
   const moved = driftUp(amountIn);
   const maxPay = moved < origin.amount ? moved : origin.amount;
 
-  const appliedShare = full ? 1 : Number(target) / Number(debt);
+  const appliedShare = full ? 1 : Number(owed) / Number(debt);
   // From the debt just read: the loan's own figure may lag behind the chain.
   const debtUsd =
     debtUsdOf(position, debt, borrow.decimals) ?? position.debtUsd;
@@ -190,7 +240,7 @@ export const quoteRepay = async (
         ...(Number.isFinite(payUsd) && { usd: payUsd }),
       },
       applied: {
-        amount: full ? debt : target,
+        amount: owed,
         usd: debtUsd * appliedShare,
       },
       debt,
@@ -216,7 +266,7 @@ export const precheckRepay = async (
     return;
   }
 
-  const debt = await readDebt(input);
+  const { debt } = await readDebt(input);
 
   // A full repay applies up to `target` (the debt then, plus the buffer).
   if (debt >= figures.target) {

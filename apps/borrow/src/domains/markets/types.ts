@@ -24,6 +24,11 @@ export type LendingMarket = {
   provider: string;
   /** As shown in the market list, such as `Aave`. */
   name: string;
+  /**
+   * The market as My positions names a loan's, such as `Aave V3`; `name`
+   * when unset.
+   */
+  marketName?: string;
   /** The SDK's chain slug (`EVM_CHAIN_IDS`), such as `base`. */
   chain: string;
   chainId: number;
@@ -152,6 +157,12 @@ export type MarketUserPosition = {
     supplied: bigint;
     /** Variable debt, atomic, interest included. */
     variableDebt: bigint;
+    /**
+     * The debt as the protocol holds it, in borrow shares, where it does
+     * (Morpho Blue): a full repay goes by these, since a repay above the
+     * debt reverts there.
+     */
+    borrowShares?: bigint;
   }[];
 };
 

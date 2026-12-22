@@ -133,8 +133,7 @@ export function NewLoanForm({
           maxLtvBps={form.maxLtvBps}
         />
         <LoanCta
-          // Before any market loads: Borrow launches on Aave only (line 372).
-          marketName={form.figuresMarket?.name ?? 'Aave'}
+          marketName={form.figuresMarket?.name}
           busy={borrowing}
           state={form.cta}
           onBorrow={() => {

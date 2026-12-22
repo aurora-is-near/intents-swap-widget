@@ -54,8 +54,18 @@ type PortfolioToken = {
   tokenBalance: string;
 };
 
+/**
+ * Alchemy answers HTTP 200 with `error.partialErrors` when some networks
+ * failed (upstream error or timeout); the other networks' tokens are still in
+ * `data`. The `message` fields are for people only.
+ * https://www.alchemy.com/docs/reference/portfolio-apis#handling-partial-failures
+ */
 type PortfolioResponse = {
   data?: { pageKey?: string | null; tokens?: PortfolioToken[] };
+  error?: {
+    message?: string;
+    partialErrors?: { network: string; message?: string }[];
+  };
 };
 
 const isMonadDirect = (chain: string, token: BalanceToken) =>
@@ -111,7 +121,8 @@ const fetchPage = async (
  * Balances of one address across every Alchemy-indexed chain in `tokens`, in
  * as few as one request. Tokens are matched on (chain, contract) — several
  * asset ids sharing a contract all get its balance — and a token absent from
- * a complete result reads as zero.
+ * a complete result reads as zero, except on a network Alchemy reported as
+ * failed: its tokens are all unread.
  */
 export const readAlchemyBalances = async ({
   apiKey,
@@ -126,10 +137,13 @@ export const readAlchemyBalances = async ({
 } & BalanceTransportOptions): Promise<{
   balances: Record<string, string>;
   /**
-   * Tokens Alchemy did not report before the page cap. Only non-empty for
-   * wallets holding hundreds of tokens; read them another way.
+   * Tokens Alchemy did not read: every token of a `failedChains` chain, and
+   * tokens not reported before the page cap (only for wallets holding
+   * hundreds of tokens). Read them another way.
    */
   unread: BalanceToken[];
+  /** Chains Alchemy listed in `error.partialErrors` on any page. */
+  failedChains: string[];
 }> => {
   const chains = [...new Set(tokens.map((token) => token.blockchain))];
   const networks = chains
@@ -139,6 +153,9 @@ export const readAlchemyBalances = async ({
   const found = new Map<string, bigint>();
   const keyOf = (chain: string, contract: string | null | undefined) =>
     `${chain}:${contract ? contract.toLowerCase() : 'native'}`;
+
+  // A failed network is absent from later pages: `pageKey` doesn't retry it.
+  const failedChains = new Set<string>();
 
   let pageKey: string | null | undefined = null;
   let pages = 0;
@@ -164,6 +181,14 @@ export const readAlchemyBalances = async ({
       }
     });
 
+    page.error?.partialErrors?.forEach(({ network }) => {
+      const chain = CHAIN_BY_NETWORK[network];
+
+      if (chain) {
+        failedChains.add(chain);
+      }
+    });
+
     pageKey = page.data?.pageKey;
     pages += 1;
   } while (pageKey && pages < MAX_PAGES);
@@ -174,6 +199,12 @@ export const readAlchemyBalances = async ({
 
   tokens.forEach((token) => {
     if (isMonadDirect(token.blockchain, token)) {
+      return;
+    }
+
+    if (failedChains.has(token.blockchain)) {
+      unread.push(token);
+
       return;
     }
 
@@ -213,5 +244,5 @@ export const readAlchemyBalances = async ({
     }
   }
 
-  return { balances, unread };
+  return { balances, unread, failedChains: [...failedChains] };
 };

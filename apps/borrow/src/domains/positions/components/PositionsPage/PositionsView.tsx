@@ -183,8 +183,11 @@ function PositionsContent({
         <div className="@container flex flex-wrap items-start gap-6">
           {repaidCard ?? (
             <>
+              {/* Its own key: the panel beside it is keyed by the loan's
+                  id, and siblings sharing a key leave stale cards behind
+                  when the loan changes. */}
               <PositionCard
-                key={selected.id}
+                key={`card:${selected.id}`}
                 position={selected}
                 onAddCollateral={
                   manage?.canAddCollateral(selected)

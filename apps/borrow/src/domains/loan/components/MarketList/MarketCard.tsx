@@ -115,9 +115,9 @@ export function MarketCard({
         liquidity={formatCompactUsd(chosen.liquidityUsd)}
         maxLtv={maxLtv}
         name={
-          best || selected ? (
-            // Line 353: the accent highlight on the BEST market's name, and
-            // on the selected one's.
+          selected ? (
+            // Line 353: the accent highlight, on the selected market's name
+            // only; a BEST market that isn't picked keeps its tint and dot.
             <span className="inline-block rounded-8 bg-accent px-2 text-onlime">
               {row.name}
             </span>

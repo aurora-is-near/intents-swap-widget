@@ -134,6 +134,8 @@ type FakeAdapterOptions = {
   listMarkets?: LendingMarketAdapter['listMarkets'];
   getMarketSnapshot?: LendingMarketAdapter['getMarketSnapshot'];
   borrowRecipe?: LendingMarketAdapter['borrowRecipe'];
+  /** Left out by default: the adapter then has no loans on My positions. */
+  readUserPosition?: LendingMarketAdapter['readUserPosition'];
 };
 
 /**
@@ -171,11 +173,13 @@ export const createFakeAdapter = ({
   listMarkets = () => Promise.resolve([FAKE_BASE, FAKE_ARB]),
   getMarketSnapshot = readFakeSnapshot,
   borrowRecipe = fakeBorrowRecipe,
+  readUserPosition,
 }: FakeAdapterOptions = {}): FakeAdapter => ({
   id,
   listMarkets: vi.fn(listMarkets),
   getMarketSnapshot: vi.fn(getMarketSnapshot),
   borrowRecipe: vi.fn(borrowRecipe),
+  ...(readUserPosition && { readUserPosition: vi.fn(readUserPosition) }),
 });
 
 /**

@@ -25,7 +25,7 @@ import type { LoanPosition, PositionAsset } from '../../types';
  * columns.
  */
 
-/** The loan's name for assistive technology: "WETH → USDC, Aave V3 Base on Base". */
+/** The loan's name for assistive technology: "WETH → USDC, Aave V3 on Base". */
 const loanName = (position: LoanPosition) => {
   const pair = pairLabel(position);
   const market = `${position.marketName} on ${position.chainLabel}`;

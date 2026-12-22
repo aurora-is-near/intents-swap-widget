@@ -23,12 +23,9 @@ vi.mock('@/domains/wallet/providers/WalletSessionProvider', async () =>
   (await import('@/tests/walletMock')).createWalletProviderMock(),
 );
 
-// My positions reads through a fake reader (no loans by default) and a fake
-// intermediary, so these tests never call vaults.fyi or the Intents Connect API.
-vi.mock('@/domains/positions/vaultsFyi/createVaultsFyiReader', async () =>
-  (await import('@/tests/fakePositions')).createVaultsFyiReaderMock(),
-);
-
+// My positions reads a fake intermediary through the fake adapter (no
+// position reads, so no loans), so these tests never call an RPC or the
+// Intents Connect API.
 vi.mock('@/domains/positions/hooks/useOwnerAccounts', async () =>
   (await import('@/tests/fakePositions')).createOwnerAccountsMock(),
 );
@@ -37,6 +34,9 @@ vi.mock('@/domains/positions/hooks/useOwnerAccounts', async () =>
 // snapshots (Base 4.85%, Arbitrum 4.41%), so these tests stay offline.
 vi.mock('@/domains/markets/aaveV3', async () =>
   (await import('@/tests/aaveV3Mock')).createAaveV3Mock(),
+);
+vi.mock('@/domains/markets/morphoBlue', async () =>
+  (await import('@/tests/aaveV3Mock')).createMorphoBlueMock(),
 );
 
 // The New loan form reads wallet balances through the SDK's hooks; they are
@@ -85,7 +85,7 @@ describe('New loan tab', () => {
       within(panel()).getByRole('region', { name: 'Markets' }),
     ).toBeInTheDocument();
 
-    const cta = within(panel()).getByRole('button', {
+    const cta = await within(panel()).findByRole('button', {
       name: 'Connect wallet to borrow on Aave',
     });
 
@@ -155,7 +155,7 @@ describe('My positions tab', () => {
     });
 
     expect(card).toHaveTextContent(
-      'Connect to see your loans across Morpho, Aave and Spark.',
+      'Connect to see the loans you made on Borrow.',
     );
 
     await user.click(
