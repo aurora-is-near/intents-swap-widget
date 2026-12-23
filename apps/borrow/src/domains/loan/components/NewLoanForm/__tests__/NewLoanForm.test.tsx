@@ -25,6 +25,7 @@ import type {
   MarketSnapshot,
 } from '@/domains/markets/types';
 
+import { ROUTE_AMOUNT_DEBOUNCE_MS } from '../../../hooks/useRouteChecks';
 import { quoteRoute } from '../../../utils/quoteRoute';
 import { NewLoanForm } from '../NewLoanForm';
 import type { BorrowRequest } from '../../../hooks/useLoanForm';
@@ -1402,6 +1403,165 @@ describe('NewLoanForm', () => {
         // 82.5 ÷ 82, rounded down.
         expect(tile('LTV')).toHaveTextContent('82%');
         expect(tile('Health')).toHaveTextContent('1.00');
+      });
+
+      describe('field errors', () => {
+        const BALANCE_ERROR =
+          'Insufficient balance. Reduce the amount or add funds.';
+
+        const LTV_ERROR =
+          'LTV too high: no market lends at this loan to value. Lower the LTV to borrow.';
+
+        /** The alert holding `text`, or none. */
+        const alertWith = (text: string) =>
+          screen
+            .queryAllByRole('alert')
+            .find((alert) => alert.textContent === text);
+
+        it('says under the amount that the balance is too low, linked to the field, until the amount fits', async () => {
+          const user = userEvent.setup();
+
+          await renderForm();
+
+          // Before the error, its alert is already there, empty, so its
+          // text is announced when it appears.
+          const before = screen.getAllByRole('alert');
+
+          expect(amountField()).not.toHaveAttribute('aria-invalid');
+          expect(amountField()).not.toHaveAttribute('aria-describedby');
+
+          // 1.5 ETH held.
+          await user.type(amountField(), '2');
+
+          const message = alertWith(BALANCE_ERROR);
+
+          expect(before).toContain(message);
+          expect(message).toBeVisible();
+          expect(message).toHaveClass('text-neg');
+          expect(amountField()).toHaveAttribute('aria-invalid', 'true');
+          expect(amountField()).toHaveAccessibleDescription(BALANCE_ERROR);
+          // Not linked to the LTV slider.
+          expect(ltvSlider()).not.toHaveAttribute('aria-invalid');
+          expect(ltvSlider()).not.toHaveAccessibleDescription(
+            expect.stringContaining(BALANCE_ERROR),
+          );
+
+          await user.clear(amountField());
+          await user.type(amountField(), '1');
+
+          expect(alertWith(BALANCE_ERROR)).toBeUndefined();
+          expect(amountField()).not.toHaveAttribute('aria-invalid');
+          expect(amountField()).not.toHaveAttribute('aria-describedby');
+          expect(cta(/^Borrow /)).toBeEnabled();
+        });
+
+        it('says under the slider that the LTV is too high, linked to it, until the LTV fits', async () => {
+          const user = userEvent.setup();
+
+          await renderForm();
+          await user.type(amountField(), '1');
+
+          expect(ltvSlider()).not.toHaveAttribute('aria-invalid');
+
+          // Before the error, its alert is already there, empty.
+          const before = screen.getAllByRole('alert');
+
+          // 50 → 82, above Aave's 80% max.
+          await moveLtv(user, '{ArrowRight}'.repeat(32));
+
+          const message = alertWith(LTV_ERROR);
+
+          expect(before).toContain(message);
+          expect(message).toBeVisible();
+          expect(message).toHaveClass('text-neg');
+          expect(ltvSlider()).toHaveAttribute('aria-invalid', 'true');
+          expect(ltvSlider()).toHaveAccessibleDescription(
+            expect.stringContaining(LTV_ERROR),
+          );
+          // The slider keeps focus as it turns invalid.
+          expect(ltvSlider()).toHaveFocus();
+          // Not linked to the amount.
+          expect(amountField()).not.toHaveAttribute('aria-invalid');
+          expect(amountField()).not.toHaveAttribute('aria-describedby');
+
+          // 82 → 80, Aave's max.
+          await user.keyboard('{ArrowLeft}{ArrowLeft}');
+
+          expect(alertWith(LTV_ERROR)).toBeUndefined();
+          expect(ltvSlider()).not.toHaveAttribute('aria-invalid');
+          expect(ltvSlider()).not.toHaveAccessibleDescription(
+            expect.stringContaining(LTV_ERROR),
+          );
+          expect(cta(/^Borrow /)).toBeEnabled();
+        });
+
+        /**
+         * Waits until `atomic`'s routes answered and the amount settled
+         * (`ROUTE_AMOUNT_DEBOUNCE_MS`), so the next edit is debounced and
+         * its routes are checked again (`refreshing`). Typed at once after
+         * render, an amount is checked without the wait.
+         */
+        const routesAnsweredFor = async (atomic: bigint) => {
+          await new Promise((resolve) => {
+            setTimeout(resolve, ROUTE_AMOUNT_DEBOUNCE_MS + 50);
+          });
+          await waitFor(() =>
+            expect(vi.mocked(quoteRoute)).toHaveBeenCalledWith(
+              expect.objectContaining({ amount: atomic.toString() }),
+            ),
+          );
+          await waitFor(() =>
+            expect(
+              within(
+                screen.getByRole('region', { name: 'Markets' }),
+              ).queryByRole('button', { name: 'Finding the best market…' }),
+            ).not.toBeInTheDocument(),
+          );
+        };
+
+        it('keeps the balance error while an edit leaves the amount too high and the routes are checked again', async () => {
+          const user = userEvent.setup();
+
+          await renderForm();
+          // 1.5 ETH held.
+          await user.type(amountField(), '2');
+          await routesAnsweredFor(2n * 10n ** 18n);
+
+          const message = alertWith(BALANCE_ERROR);
+
+          expect(message).toBeVisible();
+
+          // 25, still too high: the routes are checked again for it.
+          await user.type(amountField(), '5');
+
+          expect(cta('Finding the best market…')).toBeDisabled();
+          // The same alert, never emptied, so not announced again.
+          expect(alertWith(BALANCE_ERROR)).toBe(message);
+          expect(amountField()).toHaveAttribute('aria-invalid', 'true');
+          expect(amountField()).toHaveAccessibleDescription(BALANCE_ERROR);
+        });
+
+        it('keeps the LTV error while the amount is edited and the routes are checked again', async () => {
+          const user = userEvent.setup();
+
+          await renderForm();
+          await user.type(amountField(), '1');
+          // 50 → 82, above Aave's 80% max.
+          await moveLtv(user, '{ArrowRight}'.repeat(32));
+          await routesAnsweredFor(10n ** 18n);
+
+          expect(alertWith(LTV_ERROR)).toBeVisible();
+
+          // 1.2: still within the balance, and the LTV still too high.
+          await user.type(amountField(), '.2');
+
+          expect(cta('Finding the best market…')).toBeDisabled();
+          expect(alertWith(LTV_ERROR)).toBeVisible();
+          expect(ltvSlider()).toHaveAttribute('aria-invalid', 'true');
+          expect(ltvSlider()).toHaveAccessibleDescription(
+            expect.stringContaining(LTV_ERROR),
+          );
+        });
       });
 
       it('asks for a recipient while the address is empty or invalid', async () => {

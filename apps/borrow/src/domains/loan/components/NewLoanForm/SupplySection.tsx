@@ -15,6 +15,7 @@ import {
 } from '../../model/reserveAssets';
 import { chainOf } from '../../utils/chains';
 import { formatAtomic, formatUsd } from '../../utils/loanFormat';
+import { FieldError, fieldErrorOf } from './FieldError';
 import { SupplyEmptyState } from './SupplyEmptyState';
 import {
   ALL_FILTERS,
@@ -214,7 +215,8 @@ export function HeldBalance({ funding }: { funding: LoanForm['funding'] }) {
 
 /**
  * Step 1's content (the Supply card, lines 216–253): the collateral picker
- * and amount. `labelId` is the step's heading, which names the picker.
+ * and amount. `labelId` is the step's heading, which names the picker. An
+ * amount above the balance is marked invalid, with the error under it.
  */
 export function SupplySection({
   form,
@@ -227,7 +229,9 @@ export function SupplySection({
   onSwap?: () => void;
 }) {
   const anchor = useRef<HTMLDivElement>(null);
+  const errorId = useId();
   const { connected, fundingAssets, funding } = form;
+  const error = fieldErrorOf(form.fieldError, 'insufficientBalance');
 
   return (
     <>
@@ -239,6 +243,8 @@ export function SupplySection({
           onSwap={onSwap}
         />
         <AmountInput
+          aria-describedby={error ? errorId : undefined}
+          aria-invalid={error ? true : undefined}
           className="min-w-0 flex-1"
           decimals={funding.decimals}
           hideLabel
@@ -253,6 +259,7 @@ export function SupplySection({
           onValueChange={form.setAmount}
         />
       </div>
+      <FieldError id={errorId} message={error} />
       {connected ? <BalancesWarning fundingAssets={fundingAssets} /> : null}
     </>
   );

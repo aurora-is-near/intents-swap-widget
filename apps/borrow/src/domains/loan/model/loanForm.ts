@@ -136,6 +136,14 @@ export type LoanForm = {
   /** The call to action's state. */
   cta: CtaState;
   /**
+   * The error the amount or the LTV field shows: `cta`'s, except that it
+   * stays while a new amount's routes are checked again (when `cta` is
+   * `findingMarket`), so an edit that keeps the value invalid keeps it.
+   */
+  fieldError:
+    | Extract<CtaState['kind'], 'insufficientBalance' | 'ltvTooHigh'>
+    | undefined;
+  /**
    * The loan to borrow while the call to action is ready: a held balance,
    * the selected market and its reserves; `undefined` otherwise.
    */
