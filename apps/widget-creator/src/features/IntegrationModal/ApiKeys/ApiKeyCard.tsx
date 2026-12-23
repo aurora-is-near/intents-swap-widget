@@ -32,6 +32,7 @@ const formatDate = (dateString: string) => {
 
 export const ApiKeyCard = ({ apiKey, onClickFees, onKeyRemoved }: Props) => {
   const [isCopied, setIsCopied] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 
   const { mutate: deleteApiKey, status: deleteApiKeyStatus } = useDeleteApiKey(
     apiKey.apiKey,
@@ -63,14 +64,46 @@ export const ApiKeyCard = ({ apiKey, onClickFees, onKeyRemoved }: Props) => {
           created at {formatDate(apiKey.createdAt)}
         </span>
         <button
+          aria-label="Delete API key"
           className="cursor-pointer p-csw-2md"
-          onClick={() => deleteApiKey()}>
+          onClick={() => setIsConfirmingDelete(true)}>
           <Delete
             size={16}
             className="text-csw-gray-300 hover:text-csw-status-error transition-all"
           />
         </button>
       </header>
+
+      {isConfirmingDelete && (
+        <div
+          role="alertdialog"
+          aria-label="Confirm API key deletion"
+          className="flex flex-col gap-csw-lg p-csw-2md rounded-csw-md bg-csw-gray-800">
+          <span className="text-csw-label-md text-csw-gray-50">
+            Delete this API key? Every widget using it will stop working. This
+            can&apos;t be undone.
+          </span>
+          <div className="flex items-center justify-end gap-csw-md">
+            <Button
+              size="sm"
+              variant="outlined"
+              className="w-fit"
+              onClick={() => setIsConfirmingDelete(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              className="w-fit"
+              onClick={() => {
+                setIsConfirmingDelete(false);
+                deleteApiKey();
+              }}>
+              Delete key
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="flex items-center justify-between w-full p-csw-2md rounded-csw-md bg-csw-gray-800">
         <span className="text-csw-label-md text-csw-gray-50">
