@@ -5,6 +5,7 @@ import { formatBps } from '@/domains/markets/utils/format';
 
 import { LTV_MAX, LTV_MIN, LTV_STEP, zoneOf } from '../../model/zones';
 import { LTV_TRACK_ZONES } from '../../utils/ltvTrackZones';
+import { FieldError } from './FieldError';
 
 /** "liq. 81%", "liq. 82.5%": the marker's label (script line 1574). */
 const liquidationLabel = (liquidationLtvBps: number) =>
@@ -19,6 +20,11 @@ type LtvFieldProps = {
    * market is known.
    */
   liquidationLtvBps: number | undefined;
+  /**
+   * Why the LTV can't be borrowed at, such as above every market's max:
+   * shown under the slider, which is marked invalid and described by it.
+   */
+  error?: string;
 };
 
 /**
@@ -26,14 +32,17 @@ type LtvFieldProps = {
  * "Loan to value · {zone}" in 14px / 600 `mut` beside the percentage in
  * 28px / 800 / -0.03em, baseline-aligned, 20px under the fee row; the
  * slider 22px under it, 0–90 in steps of 1, with the four zones and the
- * liquidation marker, clamped to the track's end as on line 1574.
+ * liquidation marker, clamped to the track's end as on line 1574. An
+ * `error` goes under the slider (`FieldError`).
  */
 export function LtvField({
   ltv,
   onLtvChange,
   liquidationLtvBps,
+  error,
 }: LtvFieldProps) {
   const labelId = useId();
+  const errorId = useId();
 
   return (
     <>
@@ -49,7 +58,8 @@ export function LtvField({
       </div>
       <Slider
         aria-label="Loan to value, percent"
-        aria-describedby={labelId}
+        aria-describedby={error ? `${labelId} ${errorId}` : labelId}
+        aria-invalid={error !== undefined}
         className="mt-5.5"
         getAriaValueText={(_, value) => `${value}%`}
         marker={
@@ -67,6 +77,7 @@ export function LtvField({
         zones={LTV_TRACK_ZONES}
         onValueChange={onLtvChange}
       />
+      <FieldError id={errorId} message={error} />
     </>
   );
 }

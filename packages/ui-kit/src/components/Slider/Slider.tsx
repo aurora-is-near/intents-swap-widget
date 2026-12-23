@@ -1,4 +1,5 @@
 import { useDirection } from '@base-ui/react/direction-provider';
+import { Field } from '@base-ui/react/field';
 import { Slider as SliderPrimitive } from '@base-ui/react/slider';
 import { forwardRef, type ReactNode, useId } from 'react';
 
@@ -52,6 +53,11 @@ export type SliderProps = Omit<
   'aria-label'?: string;
   'aria-labelledby'?: string;
   'aria-describedby'?: string;
+  /**
+   * Marks the value invalid, such as an LTV no market lends at; pair it with
+   * `aria-describedby` naming the message that says why.
+   */
+  'aria-invalid'?: boolean;
   /** Read out in place of the bare number, such as `40 percent`. */
   getAriaValueText?: SliderPrimitive.Thumb.Props['getAriaValueText'];
   className?: string;
@@ -113,6 +119,7 @@ export const Slider = forwardRef<HTMLDivElement, SliderProps>(
       'aria-label': ariaLabel,
       'aria-labelledby': ariaLabelledBy,
       'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid = false,
       getAriaValueText,
       className,
       ...props
@@ -132,72 +139,77 @@ export const Slider = forwardRef<HTMLDivElement, SliderProps>(
         ? undefined
         : markerPosition(toPercent(marker.value, min, max), rtl);
 
+    // Base UI's thumb puts `aria-invalid` on its input only from a field's
+    // state, so the slider always sits in a field (never added or removed,
+    // which would remount the thumb and drop its focus).
     return (
-      <SliderPrimitive.Root
-        ref={ref}
-        className={className}
-        max={max}
-        min={min}
-        {...props}>
-        {/* `.ltvwrap` (lines 302, 44): 36px high, the track 12px from its
+      <Field.Root invalid={ariaInvalid}>
+        <SliderPrimitive.Root
+          ref={ref}
+          className={className}
+          max={max}
+          min={min}
+          {...props}>
+          {/* `.ltvwrap` (lines 302, 44): 36px high, the track 12px from its
             top. The artboard's `focus-within` outline was removed on
             purpose; the disabled look is `.go:disabled`'s opacity (line 57). */}
-        <SliderPrimitive.Control className="relative box-border h-9 cursor-pointer touch-none pt-3 data-disabled:cursor-not-allowed data-disabled:opacity-50">
-          {/* The track (line 303); `track` shows where no zone paints. */}
-          <SliderPrimitive.Track className="h-2.5 rounded-5 bg-track">
-            {zones == null ? (
-              // The repay slider (line 450, `.rs`) is a native range with
-              // `accent-color:var(--ink)`, so the fill is ink.
-              <SliderPrimitive.Indicator className="rounded-5 bg-ink" />
-            ) : (
-              <div
-                aria-hidden
-                className="absolute inset-0 flex overflow-hidden rounded-5"
-                data-slot="zones">
-                {zoneWidths(zones, min, max).map(({ upTo, color, width }) => (
-                  <div
-                    key={upTo}
-                    className="h-full shrink-0"
-                    data-slot="zone"
-                    style={{ width: `${width}%`, background: color }}
-                  />
-                ))}
-              </div>
-            )}
-            {markerStyle != null && (
-              <>
-                {hasMarkerLabel && (
-                  // The marker's label (line 302): centred on the marker.
-                  <div
-                    className="pointer-events-none absolute -top-7.25 font-sans text-10 whitespace-nowrap text-neg"
-                    id={markerLabelId}
-                    style={markerStyle}>
-                    {marker?.label}
-                  </div>
-                )}
-                {/* The liquidation marker (line 306), centred on its value
-                    (see `markerPosition`). */}
+          <SliderPrimitive.Control className="relative box-border h-9 cursor-pointer touch-none pt-3 data-disabled:cursor-not-allowed data-disabled:opacity-50">
+            {/* The track (line 303); `track` shows where no zone paints. */}
+            <SliderPrimitive.Track className="h-2.5 rounded-5 bg-track">
+              {zones == null ? (
+                // The repay slider (line 450, `.rs`) is a native range with
+                // `accent-color:var(--ink)`, so the fill is ink.
+                <SliderPrimitive.Indicator className="rounded-5 bg-ink" />
+              ) : (
                 <div
                   aria-hidden
-                  className="pointer-events-none absolute -top-1.5 h-5.5 w-0.75 rounded-2 bg-neg"
-                  data-slot="marker"
-                  style={markerStyle}
-                />
-              </>
-            )}
-            {/* The thumb (line 307). With no focus ring on the control, it
+                  className="absolute inset-0 flex overflow-hidden rounded-5"
+                  data-slot="zones">
+                  {zoneWidths(zones, min, max).map(({ upTo, color, width }) => (
+                    <div
+                      key={upTo}
+                      className="h-full shrink-0"
+                      data-slot="zone"
+                      style={{ width: `${width}%`, background: color }}
+                    />
+                  ))}
+                </div>
+              )}
+              {markerStyle != null && (
+                <>
+                  {hasMarkerLabel && (
+                    // The marker's label (line 302): centred on the marker.
+                    <div
+                      className="pointer-events-none absolute -top-7.25 font-sans text-10 whitespace-nowrap text-neg"
+                      id={markerLabelId}
+                      style={markerStyle}>
+                      {marker?.label}
+                    </div>
+                  )}
+                  {/* The liquidation marker (line 306), centred on its value
+                    (see `markerPosition`). */}
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute -top-1.5 h-5.5 w-0.75 rounded-2 bg-neg"
+                    data-slot="marker"
+                    style={markerStyle}
+                  />
+                </>
+              )}
+              {/* The thumb (line 307). With no focus ring on the control, it
                 fills with ink while its input has keyboard focus; only
                 forced-colors mode, where both fills match, adds an outline. */}
-            <SliderPrimitive.Thumb
-              aria-describedby={describedBy}
-              aria-label={ariaLabel}
-              aria-labelledby={ariaLabelledBy}
-              className="box-border size-6 rounded-full border-4 border-solid border-ink bg-sf has-focus-visible:bg-ink forced-colors:has-focus-visible:outline-2 forced-colors:has-focus-visible:outline-offset-2 forced-colors:has-focus-visible:outline-solid forced-colors:has-focus-visible:outline-[Highlight]"
-              getAriaValueText={getAriaValueText}
-            />
-          </SliderPrimitive.Track>
-        </SliderPrimitive.Control>
-      </SliderPrimitive.Root>
+              <SliderPrimitive.Thumb
+                aria-describedby={describedBy}
+                aria-label={ariaLabel}
+                aria-labelledby={ariaLabelledBy}
+                className="box-border size-6 rounded-full border-4 border-solid border-ink bg-sf has-focus-visible:bg-ink forced-colors:has-focus-visible:outline-2 forced-colors:has-focus-visible:outline-offset-2 forced-colors:has-focus-visible:outline-solid forced-colors:has-focus-visible:outline-[Highlight]"
+                getAriaValueText={getAriaValueText}
+              />
+            </SliderPrimitive.Track>
+          </SliderPrimitive.Control>
+        </SliderPrimitive.Root>
+      </Field.Root>
     );
   },
 );

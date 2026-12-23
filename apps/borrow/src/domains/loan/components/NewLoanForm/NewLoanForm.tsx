@@ -7,6 +7,7 @@ import { useLoanForm } from '../../hooks/useLoanForm';
 import { chainOf } from '../../utils/chains';
 import { MarketList } from '../MarketList/MarketList';
 import { BorrowSection } from './BorrowSection';
+import { fieldErrorOf } from './FieldError';
 import { LoanCta } from './LoanCta';
 import { LoanSummary } from './LoanSummary';
 import { LtvField } from './LtvField';
@@ -77,6 +78,7 @@ export function NewLoanForm({
           titleId={borrowId}>
           <BorrowSection form={form} labelId={borrowId} />
           <LtvField
+            error={fieldErrorOf(form.fieldError, 'ltvTooHigh')}
             liquidationLtvBps={form.liquidationLtvBps}
             ltv={form.ltv}
             onLtvChange={form.setLtv}

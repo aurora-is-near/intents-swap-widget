@@ -219,17 +219,30 @@ export const useLoanForm = ({
     value: recipient,
   });
 
-  const cta = ctaState({
+  const ctaInput = {
     connected,
     amount: atomic,
     balance: balanceOf(funding, supply.status),
     borrowAmount: figures?.borrowAmount ?? 0n,
     borrow: { symbol: pair.borrow, decimals: borrowDecimals },
     market,
-    route: ctaRouteOf(route, refreshing),
     sendToOther: to.enabled,
     recipient: to.check,
-  });
+  };
+
+  const cta = ctaState({ ...ctaInput, route: ctaRouteOf(route, refreshing) });
+  // The field errors ignore a new amount's route checks: the value is no
+  // less invalid while they run, so the error stays (not hidden, then
+  // announced again) until the value is valid.
+  const settledKind = ctaState({
+    ...ctaInput,
+    route: ctaRouteOf(route, false),
+  }).kind;
+
+  const fieldError =
+    settledKind === 'insufficientBalance' || settledKind === 'ltvTooHigh'
+      ? settledKind
+      : undefined;
 
   return {
     connected,
@@ -289,6 +302,7 @@ export const useLoanForm = ({
     figures,
     liquidationPriceUsd: loan.liquidationPriceUsd,
     cta,
+    fieldError,
     borrowRequest: toBorrowRequest({
       cta,
       held: funding.asset,

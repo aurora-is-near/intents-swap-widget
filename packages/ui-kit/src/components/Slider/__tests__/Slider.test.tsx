@@ -325,4 +325,44 @@ describe('Slider', () => {
     expect(ref.current).toContainElement(screen.getByRole('slider'));
     expect(ref.current).toHaveClass('mt-5.5');
   });
+
+  it('marks the slider invalid while aria-invalid is set, keeping its focus', async () => {
+    const user = userEvent.setup();
+
+    function Toggle() {
+      const [value, setValue] = useState(80);
+
+      return (
+        <Slider
+          aria-describedby="why"
+          aria-invalid={value > 80}
+          aria-label={LABEL}
+          value={value}
+          onValueChange={setValue}
+        />
+      );
+    }
+
+    render(<Toggle />);
+
+    const slider = screen.getByRole('slider');
+
+    expect(slider).not.toHaveAttribute('aria-invalid');
+
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('slider')).toHaveAttribute(
+      'aria-describedby',
+      'why',
+    );
+    // The same input, still focused: going invalid does not remount it.
+    expect(screen.getByRole('slider')).toBe(slider);
+    expect(slider).toHaveFocus();
+
+    await user.keyboard('{ArrowLeft}');
+
+    expect(slider).not.toHaveAttribute('aria-invalid');
+  });
 });
