@@ -1,5 +1,3 @@
-import { useState } from 'react';
-
 import { useMarketSnapshots } from '@/domains/markets/hooks/useMarketSnapshots';
 import { useFundingAssets } from '@/domains/wallet/hooks/useFundingAssets';
 import type { FundingAssets } from '@/domains/wallet/types';
@@ -20,7 +18,6 @@ import { pairRow, providerRows } from '../model/marketRows';
 import { recipientState } from '../model/recipient';
 import {
   collateralMarketsOf,
-  DEFAULT_PAIR,
   pickBorrowAsset,
   reserveAssets,
 } from '../model/reserveAssets';
@@ -30,6 +27,7 @@ import {
   routeState,
   routeSummary,
 } from '../model/routes';
+import { useLoanFormInputs } from '../providers/LoanFormInputsProvider';
 import { useRouteChecks } from './useRouteChecks';
 import type { LoanForm } from '../model/loanForm';
 import type { MarketPair, MarketRow } from '../model/marketRows';
@@ -52,15 +50,16 @@ const ctaRouteOf = (
   return noRoute ? 'none' : 'ok';
 };
 
-/** The slider's starting loan-to-value, in whole percent (line 1053). */
-const DEFAULT_LTV = 50;
-
 /**
  * The New loan form's state, and what the loan model (`../model/*`) derives
  * from it for the selected market. Funding comes from the wallet's balances
  * (1Click prices); the loan figures use the market's oracle prices (decided
  * in the plan review). Every derivation is a pure function of the model; this
- * hook only holds the inputs and wires them together.
+ * hook only reads the inputs and wires them together.
+ *
+ * The inputs live in `LoanFormInputsProvider` (mounted by `BorrowSection`),
+ * so they outlast a visit to My positions; what they derive (route checks,
+ * figures, the call to action) is computed again when the form mounts.
  *
  * `walletFamily` is `useWallet().family`: a connected wallet of another
  * family than `evm` (Solana, NEAR, Stellar) must name an EVM recipient
@@ -84,14 +83,26 @@ export const useLoanForm = ({
   const wallet = useFundingAssets();
   const { snapshots, listing } = useMarketSnapshots();
 
-  const [fundingId, setFundingId] = useState<string>();
-  const [collateralPick, setCollateralPick] = useState<string>();
-  const [amount, setAmount] = useState('');
-  const [borrowSymbol, setBorrowSymbol] = useState(DEFAULT_PAIR.borrow);
-  const [ltv, setLtv] = useState(DEFAULT_LTV);
-  const [pickedProvider, setPickedProvider] = useState<string>();
-  const [recipientTicked, setRecipientTicked] = useState(false);
-  const [recipient, setRecipient] = useState('');
+  const {
+    inputs: {
+      fundingId,
+      collateralPick,
+      amount,
+      borrowSymbol,
+      ltv,
+      pickedProvider,
+      recipientTicked,
+      recipient,
+    },
+    setFundingId,
+    setCollateralPick,
+    setAmount,
+    setBorrowSymbol,
+    setLtv,
+    setPickedProvider,
+    setRecipientTicked,
+    setRecipient,
+  } = useLoanFormInputs();
 
   const fundingAssets: FundingAssets = connected
     ? wallet

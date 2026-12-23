@@ -23,6 +23,8 @@ import type {
 } from '@/domains/borrow/components/BorrowDialog/utils/getSummary';
 import type { BorrowFlowState } from '@/domains/borrow/hooks/useBorrowFlow';
 
+import { useClearInputsAfterLoan } from '../../hooks/useClearInputsAfterLoan';
+import { useLoanFormInputs } from '../../providers/LoanFormInputsProvider';
 import { chainOf } from '../../utils/chains';
 import { NewLoanForm } from '../NewLoanForm/NewLoanForm';
 import type { BorrowRequest } from '../../hooks/useLoanForm';
@@ -84,6 +86,7 @@ export function NewLoanPage() {
   const adapters = useMarketAdapters();
   const navigate = useNavigate();
   const { address } = useWallet();
+  const { startLoan, loanCreated } = useLoanFormInputs();
   const [loan, setLoan] = useState<BorrowDialogLoan>();
   // A borrow picked up after a reload, shown without a loan or figures.
   const [restored, setRestored] = useState<RestoredBorrowSummary>();
@@ -106,6 +109,7 @@ export function NewLoanPage() {
   const flow = useBorrowFlow({
     onCreated: (executionId) => {
       ownerRef.current = address;
+      loanCreated(executionId);
 
       // The figures of the dry run that created it, as the hook keeps them.
       const created = flow.figures;
@@ -158,6 +162,11 @@ export function NewLoanPage() {
     }
   }, [doneExecutionId]);
 
+  // The form's amounts are cleared once the loan they asked for opened, its
+  // tokens and recipient kept; a failed or cancelled borrow, or another one
+  // followed instead, leaves them all.
+  useClearInputsAfterLoan({ address, doneExecutionId });
+
   useRestoreBorrow({
     address,
     idle: state.kind === 'idle',
@@ -183,6 +192,7 @@ export function NewLoanPage() {
     setLoan(dialogLoan(request, address));
     setRestored(undefined);
     setDismissed(false);
+    startLoan();
     void flow.start({ ...input, adapter });
   };
 
