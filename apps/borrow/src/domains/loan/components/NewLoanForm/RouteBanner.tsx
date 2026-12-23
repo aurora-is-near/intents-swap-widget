@@ -114,7 +114,7 @@ function PoolRow({
       </span>
       <span
         className={cn(
-          'shrink-0 tabular-nums',
+          'shrink-0',
           pool.status === 'chosen' ? 'font-bold' : 'text-mut',
         )}>
         {formatApr(pool.apr)}
@@ -163,7 +163,7 @@ function RouteSummaryCard({ summary }: { summary: RouteSummary }) {
           <Token symbol={summary.borrowSymbol} />
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {summary.best ? <BestDealBadge /> : null}
-            <span className="text-14 font-bold tabular-nums">
+            <span className="text-14 font-bold">
               {formatApr(summary.apr)} APR
             </span>
             <Chevron open={open} />

@@ -326,6 +326,10 @@ describe('NewLoanForm', () => {
       expect(chosenRoute()).toHaveTextContent(
         'ETH→toUSDCBest deal4.85% APRPool on Base network',
       );
+      // Tabular figures pad the decimal point with spaces on both sides.
+      expect(within(chosenRoute()).getByText('4.85% APR')).not.toHaveClass(
+        'tabular-nums',
+      );
       expect(borrowPicker()).toHaveAccessibleName(
         'Choose what to borrow USDC Base',
       );
@@ -363,6 +367,13 @@ describe('NewLoanForm', () => {
           .getAllByRole('listitem')
           .map((item) => item.textContent),
       ).toEqual(['Aave · Base4.85%Best deal', 'Aave · Arbitrum4.41%No route']);
+
+      const pools = within(
+        screen.getByRole('list', { name: 'Compared pools' }),
+      );
+
+      expect(pools.getByText('4.85%')).not.toHaveClass('tabular-nums');
+      expect(pools.getByText('4.41%')).not.toHaveClass('tabular-nums');
 
       await user.click(toggle);
 
@@ -642,6 +653,9 @@ describe('NewLoanForm', () => {
         'Select your collateral ETH Base',
       );
       expect(screen.getByText('Available 1.5 ETH')).toBeInTheDocument();
+      expect(screen.getByText('Available 1.5 ETH')).not.toHaveClass(
+        'tabular-nums',
+      );
 
       const list = await openSupply(user);
 
