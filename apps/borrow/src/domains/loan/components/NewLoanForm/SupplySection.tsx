@@ -206,7 +206,7 @@ export function HeldBalance({ funding }: { funding: LoanForm['funding'] }) {
   }
 
   return (
-    <span className="text-12 text-mut tabular-nums">
+    <span className="text-12 text-mut">
       Available {formatAtomic(asset.amount, asset.decimals)} {asset.symbol}
     </span>
   );

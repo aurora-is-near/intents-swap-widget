@@ -13,6 +13,7 @@ describe('formatApr', () => {
     expect(formatApr(0.042)).toBe('4.20%');
     expect(formatApr(0)).toBe('0.00%');
     expect(formatApr(0.123456)).toBe('12.35%');
+    expect(formatApr(1.2345)).toBe('123.45%');
   });
 });
 
