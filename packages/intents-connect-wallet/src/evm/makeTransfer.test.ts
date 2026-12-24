@@ -266,6 +266,29 @@ describe('validation', () => {
     // withdrawToNear(bytes,uint256)
     expect(sentTx(calls)?.data?.startsWith('0x6b351848')).toBe(true);
   });
+
+  it('leaves the gas price of a virtual-chain withdrawal to the wallet', async () => {
+    // A hardcoded zero is rejected by Aurora's RPC: "gas price is too low".
+    const { provider, calls } = stubProvider();
+
+    await makeTransfer(
+      {
+        address: 'deposit-1click.near',
+        amountAtomic: '5',
+        decimals: 6,
+        tokenAddress: USDC,
+        chain: 'aurora',
+        evmChainId: 1313161554,
+      },
+      { provider },
+    );
+
+    const tx = sentTx(calls);
+
+    expect(tx).toBeDefined();
+    expect(tx?.gasPrice).toBeUndefined();
+    expect(tx?.maxFeePerGas).toBeUndefined();
+  });
 });
 
 const GNOSIS_CHAIN_ID = 100;
