@@ -60,12 +60,13 @@ export const makeVirtualChainTransfer = async (
     args: [payload, BigInt(args.amount)],
   });
 
+  // No `gasPrice`: the wallet prices it from its own RPC. Aurora accepts zero
+  // only for some transactions and rejects the rest ("gas price is too low").
   const hash = await walletClient.sendTransaction({
     account: from,
     to: args.tokenAddress as `0x${string}`,
     data,
     gas: 100000n,
-    gasPrice: 0n,
     chain,
   });
 
